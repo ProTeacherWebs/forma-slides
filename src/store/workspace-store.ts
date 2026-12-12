@@ -51,6 +51,16 @@ export interface DeckHistory {
   future: DeckSnapshot[];
 }
 
+export interface PendingGenerationJob {
+  presentationId: string;
+  topic: string;
+  slideCount: number;
+  themeId: string;
+  modelPreference: ModelPreference;
+  sourceText?: string;
+  materialMode?: "rework" | "preserve";
+}
+
 interface WorkspaceState {
   hydrated: boolean;
   hydrating: boolean;
@@ -61,6 +71,7 @@ interface WorkspaceState {
   modelPreference: ModelPreference;
   projectSort: ProjectSortOption;
   historyByDeck: Record<string, DeckHistory>;
+  pendingGeneration: PendingGenerationJob | null;
 
   hydrate: () => Promise<void>;
   setModelPreference: (pref: ModelPreference) => void;
@@ -73,6 +84,20 @@ interface WorkspaceState {
     themeId: string;
     sourceLabel?: string;
   }) => Presentation;
+  startStreamingPresentation: (
+    params: Omit<PendingGenerationJob, "presentationId"> & { title?: string }
+  ) => Presentation;
+  upsertStreamedSlide: (
+    presentationId: string,
+    slide: Slide,
+    deckTitle?: string
+  ) => void;
+  finishStreamingPresentation: (
+    presentationId: string,
+    summary: string,
+    action?: ActivityAction
+  ) => void;
+  clearPendingGeneration: (presentationId?: string) => void;
   renamePresentation: (id: string, title: string) => void;
   duplicatePresentation: (id: string) => Presentation | null;
   deletePresentation: (id: string) => void;
@@ -195,6 +220,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   modelPreference: "auto",
   projectSort: "updatedDesc",
   historyByDeck: {},
+  pendingGeneration: null,
 
   hydrate: async () => {
     if (get().hydrated || get().hydrating) return;
@@ -274,6 +300,106 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       await addActivityToDb(act);
     });
     return deck;
+  },
+
+  startStreamingPresentation: (params) => {
+    const theme = resolveTheme(params.themeId, get().customThemes);
+    const title = params.title?.trim() || params.topic.trim().slice(0, 72) || "Новая презентация";
+    const starter = buildGeneratedMockDeck({
+      title,
+      slideCount: 3,
+      theme,
+    });
+    const deck: Presentation = {
+      ...starter,
+      slides: [starter.slides[0]],
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+    const job: PendingGenerationJob = {
+      presentationId: deck.id,
+      topic: params.topic,
+      slideCount: params.slideCount,
+      themeId: theme.id,
+      modelPreference: params.modelPreference,
+      sourceText: params.sourceText,
+      materialMode: params.materialMode,
+    };
+
+    set((state) => ({
+      presentations: [deck, ...state.presentations],
+      pendingGeneration: job,
+    }));
+    persistAsync(() => savePresentationToDb(deck));
+    return deck;
+  },
+
+  upsertStreamedSlide: (presentationId, slide, deckTitle) => {
+    const deck = get().presentations.find((p) => p.id === presentationId);
+    if (!deck) return;
+
+    const existingIdx = deck.slides.findIndex((s) => s.index === slide.index);
+    const nextSlides =
+      existingIdx >= 0
+        ? deck.slides.map((s, idx) => (idx === existingIdx ? slide : s))
+        : [...deck.slides, slide];
+    nextSlides.sort((a, b) => a.index - b.index);
+
+    const nextDeck: Presentation = {
+      ...deck,
+      title: deckTitle && deckTitle.trim() ? deckTitle.trim() : deck.title,
+      slides: nextSlides,
+      updatedAt: Date.now(),
+    };
+
+    set((state) => ({
+      presentations: state.presentations.map((p) =>
+        p.id === presentationId ? nextDeck : p
+      ),
+    }));
+    persistAsync(() => savePresentationToDb(nextDeck));
+  },
+
+  finishStreamingPresentation: (presentationId, summary, action = "created") => {
+    const deck = get().presentations.find((p) => p.id === presentationId);
+    if (!deck) {
+      set((state) => ({
+        pendingGeneration:
+          state.pendingGeneration?.presentationId === presentationId
+            ? null
+            : state.pendingGeneration,
+      }));
+      return;
+    }
+
+    const act = createActivityItem({
+      presentationId: deck.id,
+      presentationTitle: deck.title,
+      action,
+      summary,
+    });
+
+    set((state) => ({
+      pendingGeneration:
+        state.pendingGeneration?.presentationId === presentationId
+          ? null
+          : state.pendingGeneration,
+      activity: [act, ...state.activity],
+    }));
+    persistAsync(async () => {
+      await savePresentationToDb(deck);
+      await addActivityToDb(act);
+    });
+  },
+
+  clearPendingGeneration: (presentationId) => {
+    set((state) => ({
+      pendingGeneration:
+        !presentationId ||
+        state.pendingGeneration?.presentationId === presentationId
+          ? null
+          : state.pendingGeneration,
+    }));
   },
 
   renamePresentation: (id, title) => {

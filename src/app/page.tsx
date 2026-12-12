@@ -26,6 +26,9 @@ export default function HomePage() {
   const setProjectSort = useWorkspaceStore((s) => s.setProjectSort);
   const createBlankPresentation = useWorkspaceStore((s) => s.createBlankPresentation);
   const createMockPresentation = useWorkspaceStore((s) => s.createMockPresentation);
+  const startStreamingPresentation = useWorkspaceStore(
+    (s) => s.startStreamingPresentation
+  );
   const renamePresentation = useWorkspaceStore((s) => s.renamePresentation);
   const duplicatePresentation = useWorkspaceStore((s) => s.duplicatePresentation);
   const deletePresentation = useWorkspaceStore((s) => s.deletePresentation);
@@ -43,12 +46,35 @@ export default function HomePage() {
   };
 
   const handleGenerate = (params: {
+    mode: "topic" | "text" | "file";
     title: string;
+    topic: string;
     slideCount: number;
     themeId: string;
+    sourceText?: string;
+    materialMode?: "rework" | "preserve";
     sourceLabel?: string;
   }) => {
-    const deck = createMockPresentation(params);
+    if (params.mode === "file") {
+      const deck = createMockPresentation({
+        title: params.title,
+        slideCount: params.slideCount,
+        themeId: params.themeId,
+        sourceLabel: params.sourceLabel,
+      });
+      router.push(`/editor/${deck.id}`);
+      return;
+    }
+
+    const deck = startStreamingPresentation({
+      topic: params.topic,
+      title: params.title,
+      slideCount: params.slideCount,
+      themeId: params.themeId,
+      modelPreference,
+      sourceText: params.sourceText,
+      materialMode: params.materialMode,
+    });
     router.push(`/editor/${deck.id}`);
   };
 

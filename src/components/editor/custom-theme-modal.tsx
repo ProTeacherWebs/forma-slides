@@ -10,7 +10,12 @@ import {
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
-import { Slide, ThemeDecorativeMotif, ThemeDefinition } from "@/types/presentation";
+import {
+  ModelPreference,
+  Slide,
+  ThemeDecorativeMotif,
+  ThemeDefinition,
+} from "@/types/presentation";
 import { BUILTIN_THEMES } from "@/lib/themes/builtin-themes";
 import { applyThemeToSlides } from "@/lib/themes/apply-theme";
 import {
@@ -32,6 +37,7 @@ interface CustomThemeModalProps {
   initialPrompt?: string;
   previewSlide: Slide;
   currentTheme: ThemeDefinition;
+  modelPreference?: ModelPreference;
   onClose: () => void;
   onSaveAndApply: (theme: ThemeDefinition) => void;
 }
@@ -41,6 +47,7 @@ export function CustomThemeModal({
   initialPrompt = "",
   previewSlide,
   currentTheme,
+  modelPreference = "auto",
   onClose,
   onSaveAndApply,
 }: CustomThemeModalProps) {
@@ -57,6 +64,8 @@ export function CustomThemeModal({
   const [lastAdjustedFields, setLastAdjustedFields] = useState<string[]>(
     initialGenerated.report.adjustedFields
   );
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [providerBadge, setProviderBadge] = useState<string | null>(null);
 
   const liveReport: ThemeContrastReport = useMemo(() => {
     const base = auditThemeContrast(draft);
@@ -80,11 +89,36 @@ export function CustomThemeModal({
         fp.bodyFontName === draft.typography.bodyFontName
     )?.id || FONT_PAIR_PRESETS[0].id;
 
-  const handleSynthesize = (sourcePrompt: string) => {
+  const handleSynthesize = async (sourcePrompt: string) => {
     const text = sourcePrompt.trim() || "Журнальная светлая тема с тёмно-синим акцентом";
+    setIsGenerating(true);
+    try {
+      const res = await fetch("/api/ai/theme", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: text, modelPreference }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          theme: ThemeDefinition;
+          report: ThemeContrastReport;
+          providerLabel?: string;
+        };
+        setDraft({ ...data.theme, id: draft.id });
+        setLastAdjustedFields(data.report?.adjustedFields || []);
+        setProviderBadge(data.providerLabel || null);
+        return;
+      }
+    } catch {
+      // Fallback below
+    } finally {
+      setIsGenerating(false);
+    }
+
     const { theme, report } = generateThemeFromPrompt(text, { id: draft.id });
     setDraft(theme);
     setLastAdjustedFields(report.adjustedFields);
+    setProviderBadge("Локальный синтезатор");
   };
 
   const handleSelectFontPair = (pairId: string) => {
@@ -215,11 +249,12 @@ export function CustomThemeModal({
                 />
                 <button
                   type="button"
-                  onClick={() => handleSynthesize(prompt)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-hairline bg-chrome px-3 text-xs font-medium text-ink hover:bg-recess whitespace-nowrap cursor-pointer"
+                  disabled={isGenerating}
+                  onClick={() => void handleSynthesize(prompt)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-hairline bg-chrome px-3 text-xs font-medium text-ink hover:bg-recess disabled:opacity-50 whitespace-nowrap cursor-pointer"
                 >
                   <SlidersHorizontal size={14} />
-                  <span>Подобрать</span>
+                  <span>{isGenerating ? "Подбор..." : "Подобрать"}</span>
                 </button>
               </div>
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -510,8 +545,11 @@ export function CustomThemeModal({
                 </p>
               )}
 
-              <div className="mt-2 flex items-center gap-1.5 text-[11px] text-muted">
+              <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-muted">
                 <span>Встроенные пресеты ({BUILTIN_THEMES.length}) также откалиброваны по AA.</span>
+                {providerBadge && (
+                  <span className="font-mono text-[10px] text-ink">{providerBadge}</span>
+                )}
               </div>
             </div>
           </div>

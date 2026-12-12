@@ -2,9 +2,15 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { MagnifyingGlassMinus, MagnifyingGlassPlus } from "@phosphor-icons/react";
+import { motion } from "motion/react";
+import {
+  MagnifyingGlassMinus,
+  MagnifyingGlassPlus,
+  Stop,
+} from "@phosphor-icons/react";
 import { useWorkspaceStore } from "@/store/workspace-store";
 import { BUILTIN_THEMES, resolveTheme } from "@/lib/themes/builtin-themes";
+import { streamPresentationGeneration } from "@/lib/llm/sse-client";
 import {
   analyzeSlideOverflow,
   ElementOverflowReport,
@@ -71,6 +77,12 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
   const deleteVersion = useWorkspaceStore((s) => s.deleteVersion);
   const restoreVersion = useWorkspaceStore((s) => s.restoreVersion);
   const replaceSlidesWithLog = useWorkspaceStore((s) => s.replaceSlidesWithLog);
+  const pendingGeneration = useWorkspaceStore((s) => s.pendingGeneration);
+  const upsertStreamedSlide = useWorkspaceStore((s) => s.upsertStreamedSlide);
+  const finishStreamingPresentation = useWorkspaceStore(
+    (s) => s.finishStreamingPresentation
+  );
+  const clearPendingGeneration = useWorkspaceStore((s) => s.clearPendingGeneration);
 
   const deck = presentations.find((p) => p.id === presentationId);
   const deckHistory = historyByDeck[presentationId];
@@ -93,6 +105,17 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
   const [baseScale, setBaseScale] = useState(0.65);
   const [notice, setNotice] = useState<string | null>(null);
   const [overflowMap, setOverflowMap] = useState<Record<string, ElementOverflowReport>>({});
+  const [streamState, setStreamState] = useState<{
+    active: boolean;
+    current: number;
+    total: number;
+    providerLabel: string;
+    usedFallback: boolean;
+  } | null>(null);
+
+  const streamAbortRef = useRef<AbortController | null>(null);
+  const manualSlideSelectRef = useRef(false);
+  const stoppedByUserRef = useRef(false);
 
   const [diffDraft, setDiffDraft] = useState<{
     instruction: string;
@@ -145,6 +168,138 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
     const timer = setTimeout(() => setNotice(null), 3500);
     return () => clearTimeout(timer);
   }, [notice]);
+
+  const deckIdForStream = deck?.id;
+  const pendingDeckId = pendingGeneration?.presentationId;
+
+  useEffect(() => {
+    if (!deckIdForStream || pendingDeckId !== deckIdForStream) return;
+    const job = useWorkspaceStore.getState().pendingGeneration;
+    if (!job || job.presentationId !== deckIdForStream) return;
+
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
+    stoppedByUserRef.current = false;
+    manualSlideSelectRef.current = false;
+
+    const themeForJob = resolveTheme(
+      job.themeId,
+      useWorkspaceStore.getState().customThemes
+    );
+
+    let outlineTitle = "";
+    let totalExpected = job.slideCount;
+    let lastProviderLabel = "AI";
+
+    setStreamState({
+      active: true,
+      current: 0,
+      total: job.slideCount,
+      providerLabel: "Подготовка структуры…",
+      usedFallback: false,
+    });
+
+    streamPresentationGeneration({
+      payload: {
+        topic: job.topic,
+        slideCount: job.slideCount,
+        themeId: job.themeId,
+        theme: themeForJob.isBuiltin ? undefined : themeForJob,
+        modelPreference: job.modelPreference,
+        sourceText: job.sourceText,
+        materialMode: job.materialMode,
+      },
+      signal: controller.signal,
+      onMeta: (meta) => {
+        lastProviderLabel = meta.providerLabel;
+        setStreamState((prev) =>
+          prev
+            ? {
+                ...prev,
+                providerLabel: meta.providerLabel,
+                usedFallback: meta.usedFallback,
+              }
+            : prev
+        );
+      },
+      onOutline: (outline) => {
+        outlineTitle = outline.title;
+        totalExpected = outline.totalSlides;
+        setStreamState((prev) =>
+          prev
+            ? {
+                ...prev,
+                total: outline.totalSlides,
+              }
+            : prev
+        );
+      },
+      onSlide: (evt) => {
+        lastProviderLabel = evt.providerLabel || lastProviderLabel;
+        upsertStreamedSlide(
+          deckIdForStream,
+          evt.slide,
+          evt.index === 0 ? outlineTitle : undefined
+        );
+        if (!manualSlideSelectRef.current) {
+          setActiveSlideId(evt.slide.id);
+        }
+        setStreamState({
+          active: true,
+          current: evt.index + 1,
+          total: evt.totalSlides || totalExpected,
+          providerLabel: lastProviderLabel,
+          usedFallback: evt.usedFallback,
+        });
+      },
+      onDone: (done) => {
+        const providerNote = done.providerLabel || lastProviderLabel;
+        finishStreamingPresentation(
+          deckIdForStream,
+          job.sourceText
+            ? `Создано из текста (${done.totalSlides} сл. · ${providerNote})`
+            : `Сгенерировано ${done.totalSlides} сл. · ${providerNote}`,
+          job.sourceText ? "imported" : "created"
+        );
+        setStreamState(null);
+        setNotice(
+          done.usedFallback && done.fallbackReason
+            ? `Готово (${done.totalSlides} сл. · ${providerNote}). Примечание: ${done.fallbackReason}`
+            : `Презентация готова (${done.totalSlides} сл. · ${providerNote}).`
+        );
+      },
+      onError: (msg) => {
+        clearPendingGeneration(deckIdForStream);
+        setStreamState(null);
+        setNotice(`Ошибка генерации: ${msg}`);
+      },
+    })
+      .catch((err) => {
+        if (controller.signal.aborted || stoppedByUserRef.current) return;
+        clearPendingGeneration(deckIdForStream);
+        setStreamState(null);
+        setNotice(
+          err instanceof Error
+            ? `Сбой генерации: ${err.message}`
+            : "Не удалось завершить генерацию"
+        );
+      })
+      .finally(() => {
+        if (streamAbortRef.current === controller) {
+          streamAbortRef.current = null;
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [
+    deckIdForStream,
+    pendingDeckId,
+    upsertStreamedSlide,
+    finishStreamingPresentation,
+    clearPendingGeneration,
+  ]);
 
   const handleUndo = useCallback(() => {
     const undone = undo(presentationId);
@@ -390,7 +545,9 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
           slides={deck.slides}
           activeSlideId={activeSlide.id}
           theme={theme}
+          streamingTotal={streamState?.active ? streamState.total : null}
           onSelectSlide={(id) => {
+            manualSlideSelectRef.current = true;
             setActiveSlideId(id);
             setSelectedElementId(null);
             setEditingElementId(null);
@@ -418,6 +575,52 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
           }}
           className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-auto bg-recess p-4"
         >
+          {streamState?.active && (
+            <div className="mb-3 z-20 flex w-full max-w-[760px] flex-wrap items-center justify-between gap-3 rounded-[8px] border border-hairline bg-surface px-3.5 py-2 shadow-sm">
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[var(--accent-primary)]" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-ink truncate">
+                      Генерация слайдов: {streamState.current} / {streamState.total}
+                    </span>
+                    <span className="font-mono text-[11px] text-muted shrink-0">
+                      {streamState.providerLabel}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-recess">
+                    <div
+                      className="h-full bg-[var(--accent-primary)] transition-all duration-300"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.max(8, Math.round((streamState.current / Math.max(1, streamState.total)) * 100))
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  stoppedByUserRef.current = true;
+                  streamAbortRef.current?.abort();
+                  finishStreamingPresentation(
+                    deck.id,
+                    `Генерация остановлена (${deck.slides.length} сл.)`
+                  );
+                  setStreamState(null);
+                  setNotice("Генерация остановлена. Созданные слайды сохранены.");
+                }}
+                className="inline-flex h-7 items-center gap-1 rounded-[5px] border border-hairline bg-chrome px-2.5 text-[11px] font-medium text-ink hover:bg-recess cursor-pointer"
+              >
+                <Stop size={12} weight="fill" />
+                <span>Остановить</span>
+              </button>
+            </div>
+          )}
+
           {selectedText ? (
             <div className="mb-3 z-20 max-w-full">
               <FloatingTextToolbar
@@ -555,7 +758,11 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
             </div>
           ) : null}
 
-          <div
+          <motion.div
+            key={streamState?.active ? activeSlide.id : "static-stage"}
+            initial={streamState?.active ? { opacity: 0.65, y: 10 } : false}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2 }}
             className="overflow-visible rounded-[8px] border border-hairline bg-surface"
             style={{
               width: 1280 * effectiveScale,
@@ -626,7 +833,7 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
                 }}
               />
             </div>
-          </div>
+          </motion.div>
 
           {/* Bottom status bar */}
           <div className="mt-3 flex flex-wrap items-center justify-center gap-3 rounded-[6px] border border-hairline bg-surface px-3 py-1 text-xs text-muted">
@@ -702,12 +909,36 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
                 : `Применён стиль «${res.themeName}».`
             );
           }}
-          onCreateCustomTheme={(prompt) => {
+          onCreateCustomTheme={async (prompt) => {
+            setNotice("Создаём стиль оформления…");
+            try {
+              const res = await fetch("/api/ai/theme", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ prompt, modelPreference }),
+              });
+              if (res.ok) {
+                const data = (await res.json()) as {
+                  theme: import("@/types/presentation").ThemeDefinition;
+                  providerLabel?: string;
+                };
+                const saved = saveCustomTheme(data.theme);
+                const applied = setPresentationTheme(deck.id, saved.id);
+                setNotice(
+                  applied && applied.adaptedCount > 0
+                    ? `Стиль «${saved.name}» (${data.providerLabel || "AI"}, WCAG AA) · адаптировано блоков: ${applied.adaptedCount}.`
+                    : `Создан и применён стиль «${saved.name}» (${data.providerLabel || "AI"}, WCAG AA).`
+                );
+                return;
+              }
+            } catch {
+              // Fallback below
+            }
             const created = addCustomTheme(prompt);
-            const res = setPresentationTheme(deck.id, created.id);
+            const applied = setPresentationTheme(deck.id, created.id);
             setNotice(
-              res && res.adaptedCount > 0
-                ? `Создан стиль «${created.name}» (WCAG AA) · адаптировано блоков: ${res.adaptedCount}.`
+              applied && applied.adaptedCount > 0
+                ? `Создан стиль «${created.name}» (WCAG AA) · адаптировано блоков: ${applied.adaptedCount}.`
                 : `Создан и применён стиль «${created.name}» с контролем контраста WCAG AA.`
             );
           }}
@@ -830,6 +1061,7 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
           initialPrompt={themeStudioPrompt}
           previewSlide={activeSlide}
           currentTheme={theme}
+          modelPreference={modelPreference}
           onClose={() => setThemeStudioPrompt(null)}
           onSaveAndApply={(newTheme) => {
             const saved = saveCustomTheme(newTheme);

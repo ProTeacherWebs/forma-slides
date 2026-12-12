@@ -11,6 +11,7 @@ interface SlideRailProps {
   slides: Slide[];
   activeSlideId: string;
   theme: ThemeDefinition;
+  streamingTotal?: number | null;
   onSelectSlide: (slideId: string) => void;
   onAddSlide: () => void;
   onDuplicateSlide: (slideId: string) => void;
@@ -22,6 +23,7 @@ export function SlideRail({
   slides,
   activeSlideId,
   theme,
+  streamingTotal,
   onSelectSlide,
   onAddSlide,
   onDuplicateSlide,
@@ -57,13 +59,19 @@ export function SlideRail({
         const isDropTarget = dropIndex === idx && dragIndex !== null && dragIndex !== idx;
 
         return (
-          <div
+          <motion.div
             key={slide.id}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2 }}
             draggable
             onDragStart={(e) => {
+              const evt = e as unknown as React.DragEvent<HTMLDivElement>;
               setDragIndex(idx);
-              e.dataTransfer.effectAllowed = "move";
-              e.dataTransfer.setData("text/plain", String(idx));
+              if (evt.dataTransfer) {
+                evt.dataTransfer.effectAllowed = "move";
+                evt.dataTransfer.setData("text/plain", String(idx));
+              }
             }}
             onDragOver={(e) => {
               e.preventDefault();
@@ -154,9 +162,18 @@ export function SlideRail({
                 </button>
               )}
             </div>
-          </div>
+          </motion.div>
         );
       })}
+
+      {streamingTotal && slides.length < streamingTotal && (
+        <div className="shrink-0 rounded-[6px] border border-dashed border-hairline bg-recess/60 p-2 w-[144px] md:w-full">
+          <div className="mb-1 font-mono text-[10px] text-muted">
+            {String(slides.length + 1).padStart(2, "0")} · генерация…
+          </div>
+          <div className="aspect-video w-full animate-pulse rounded-[4px] bg-recess" />
+        </div>
+      )}
 
       <button
         type="button"

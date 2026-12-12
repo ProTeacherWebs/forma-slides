@@ -19,9 +19,13 @@ type MaterialMode = "rework" | "preserve";
 interface CreatorPanelProps {
   themes: ThemeDefinition[];
   onGenerate: (params: {
+    mode: SourceTab;
     title: string;
+    topic: string;
     slideCount: number;
     themeId: string;
+    sourceText?: string;
+    materialMode?: MaterialMode;
     sourceLabel?: string;
   }) => void;
 }
@@ -140,14 +144,25 @@ export function CreatorPanel({ themes, onGenerate }: CreatorPanelProps) {
             : "структурированный текст"
           : undefined;
 
+    const effectiveTopic =
+      tab === "topic"
+        ? topic.trim()
+        : tab === "text"
+          ? derivedTitle
+          : selectedFileName || derivedTitle;
+
     setTimeout(() => {
       onGenerate({
+        mode: tab,
         title: derivedTitle,
+        topic: effectiveTopic,
         slideCount,
         themeId: selectedThemeId,
+        sourceText: tab === "text" ? sourceText.trim() : undefined,
+        materialMode: tab === "topic" ? undefined : materialMode,
         sourceLabel,
       });
-    }, 220);
+    }, 180);
   };
 
   return (
