@@ -129,16 +129,27 @@ function EditableTextBlock({
   const commonStyle: React.CSSProperties = {
     fontFamily: element.style.fontFamily,
     fontSize: `${element.style.fontSize}px`,
-    fontWeight: element.style.fontWeight,
+    fontWeight:
+      element.role === "title"
+        ? (theme.typography.titleWeight ?? element.style.fontWeight)
+        : element.style.fontWeight,
     fontStyle: element.style.fontStyle,
     textDecoration: element.style.textDecoration,
     color: element.style.color,
     textAlign: element.style.textAlign,
     lineHeight: element.style.lineHeight,
+    letterSpacing:
+      element.role === "title" ? theme.typography.titleTracking : undefined,
     textTransform:
       element.role === "title" && theme.typography.titleTransform === "uppercase"
         ? "uppercase"
         : "none",
+    borderLeft:
+      element.role === "quote" && element.style.textAlign !== "center"
+        ? `4px solid ${theme.palette.accent}`
+        : undefined,
+    paddingLeft:
+      element.role === "quote" && element.style.textAlign !== "center" ? 24 : undefined,
     wordBreak: "normal",
     overflowWrap: "break-word",
     textWrap: "pretty",
@@ -363,6 +374,153 @@ function computeSnapY(
   return { y: Math.round(candidateY), guideY: null };
 }
 
+function ThemeChromeOverlay({
+  slide,
+  theme,
+}: {
+  slide: Slide;
+  theme: ThemeDefinition;
+}) {
+  const motif = theme.geometry.decorativeMotif ?? "swiss_rules";
+  const footerStyle = theme.geometry.footerStyle ?? "minimal_index";
+  const padX = theme.geometry.paddingX ?? 80;
+  const slideNum = String(slide.index + 1).padStart(2, "0");
+  const isHeroLayout = slide.layoutId === "title" || slide.layoutId === "section";
+
+  return (
+    <div className="pointer-events-none absolute inset-0 z-0">
+      {theme.geometry.accentBarPosition === "top" && (
+        <div
+          className="absolute top-0 right-0 left-0 h-[5px]"
+          style={{ backgroundColor: theme.palette.accent }}
+        />
+      )}
+      {theme.geometry.accentBarPosition === "left" && (
+        <div
+          className="absolute top-0 bottom-0 left-0 w-[6px]"
+          style={{ backgroundColor: theme.palette.accent }}
+        />
+      )}
+
+      {motif === "swiss_rules" && !isHeroLayout && (
+        <div
+          className="absolute top-[36px] h-px"
+          style={{
+            left: padX,
+            right: padX,
+            backgroundColor: theme.palette.border,
+          }}
+        />
+      )}
+
+      {motif === "studio_frame" && (
+        <>
+          <div
+            className="absolute inset-[22px] border opacity-70"
+            style={{
+              borderColor: theme.palette.border,
+              borderRadius: Math.max(2, theme.geometry.cardRadius),
+            }}
+          />
+          <div
+            className="absolute top-[22px] right-[22px] h-[2px] w-[32px]"
+            style={{ backgroundColor: theme.palette.accent }}
+          />
+          <div
+            className="absolute top-[22px] right-[22px] h-[32px] w-[2px]"
+            style={{ backgroundColor: theme.palette.accent }}
+          />
+        </>
+      )}
+
+      {motif === "editorial_double_rule" && (
+        <>
+          <div
+            className="absolute inset-[20px] border opacity-70"
+            style={{
+              borderColor: theme.palette.border,
+              borderRadius: theme.geometry.cardRadius,
+            }}
+          />
+          <div
+            className="absolute inset-[27px] border opacity-45"
+            style={{
+              borderColor: theme.palette.border,
+              borderRadius: Math.max(0, theme.geometry.cardRadius - 4),
+            }}
+          />
+        </>
+      )}
+
+      {motif === "constructivist_corner" && (
+        <>
+          <div
+            className="absolute top-0 right-0 h-[12px] w-[112px]"
+            style={{ backgroundColor: theme.palette.accent }}
+          />
+          <div
+            className="absolute top-0 right-0 h-[72px] w-[12px]"
+            style={{ backgroundColor: theme.palette.accent }}
+          />
+          <div
+            className="absolute right-[72px] bottom-[34px] left-[72px] h-[2px]"
+            style={{ backgroundColor: theme.palette.border }}
+          />
+        </>
+      )}
+
+      {motif === "nordic_band" && (
+        <div
+          className="absolute top-[5px] right-0 left-0 h-[10px] opacity-40"
+          style={{ backgroundColor: theme.palette.border }}
+        />
+      )}
+
+      {footerStyle === "editorial_ruled" && (
+        <div
+          className="absolute bottom-[32px] flex items-center justify-between border-t pt-2.5 text-[12px]"
+          style={{
+            left: padX,
+            right: padX,
+            borderColor: theme.palette.border,
+            color: theme.palette.textSecondary,
+            fontFamily: theme.typography.monoFontVar,
+          }}
+        >
+          <span className="tracking-wider uppercase opacity-75">{theme.name}</span>
+          <span>{slideNum}</span>
+        </div>
+      )}
+
+      {footerStyle === "mono_stamp" && (
+        <div
+          className="absolute right-[44px] bottom-[38px] text-[12px] font-medium tracking-widest"
+          style={{
+            color: theme.palette.textSecondary,
+            fontFamily: theme.typography.monoFontVar,
+          }}
+        >
+          {motif === "constructivist_corner" ? `[${slideNum}]` : `SLIDE ${slideNum}`}
+        </div>
+      )}
+
+      {footerStyle === "minimal_index" && !isHeroLayout && (
+        <div
+          className="absolute right-[64px] bottom-[34px] left-[64px] flex items-center text-[12px]"
+          style={{
+            justifyContent:
+              motif === "editorial_double_rule" ? "center" : "flex-end",
+            color: theme.palette.textSecondary,
+            fontFamily: theme.typography.monoFontVar,
+          }}
+        >
+          <span>{motif === "editorial_double_rule" ? `— ${slideNum} —` : slideNum}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function SlideRenderer({
   slide,
   theme,
@@ -537,30 +695,7 @@ export function SlideRenderer({
       }}
     >
       {/* Theme structural accent */}
-      {theme.geometry.accentBarPosition === "top" && (
-        <div
-          className="pointer-events-none absolute top-0 right-0 left-0 h-[5px]"
-          style={{ backgroundColor: theme.palette.accent }}
-        />
-      )}
-      {theme.geometry.accentBarPosition === "left" && (
-        <div
-          className="pointer-events-none absolute top-0 bottom-0 left-0 w-[6px]"
-          style={{ backgroundColor: theme.palette.accent }}
-        />
-      )}
-      {theme.geometry.gridStyle === "ruled" && (
-        <div
-          className="pointer-events-none absolute right-[80px] bottom-[34px] left-[80px] flex items-center justify-end border-t pt-2.5 text-[12px]"
-          style={{
-            borderColor: theme.palette.border,
-            color: theme.palette.textSecondary,
-            fontFamily: theme.typography.monoFontVar,
-          }}
-        >
-          <span>{String(slide.index + 1).padStart(2, "0")}</span>
-        </div>
-      )}
+      <ThemeChromeOverlay slide={slide} theme={theme} />
 
       {/* Magnetic snap alignment guides */}
       {interactive && guides.x !== null && (

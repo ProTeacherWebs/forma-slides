@@ -1,4 +1,6 @@
+import type { CSSProperties } from "react";
 import { ThemeDefinition } from "@/types/presentation";
+import { relativeLuminance } from "@/lib/themes/contrast-checker";
 
 export const BUILTIN_THEMES: ThemeDefinition[] = [
   {
@@ -24,12 +26,22 @@ export const BUILTIN_THEMES: ThemeDefinition[] = [
       bodyFontName: "PT Serif",
       titleTransform: "none",
       titleScale: 1,
+      bodyScale: 1,
+      titleTracking: "-0.025em",
+      bodyLineHeight: 1.48,
+      titleWeight: 700,
     },
     geometry: {
       cardRadius: 4,
       cardBorderWidth: 1,
       accentBarPosition: "top",
       gridStyle: "ruled",
+      paddingX: 80,
+      titleAlign: "left",
+      cardSurfaceStyle: "flat",
+      decorativeMotif: "swiss_rules",
+      footerStyle: "editorial_ruled",
+      tableHeaderStyle: "underline",
     },
   },
   {
@@ -41,7 +53,7 @@ export const BUILTIN_THEMES: ThemeDefinition[] = [
       background: "#111214",
       surface: "#1B1D21",
       textPrimary: "#F4F4F0",
-      textSecondary: "#A3A6AE",
+      textSecondary: "#B4B8C0",
       accent: "#38BDF8",
       accentContrast: "#0B1117",
       border: "#2C3038",
@@ -55,12 +67,22 @@ export const BUILTIN_THEMES: ThemeDefinition[] = [
       bodyFontName: "Onest",
       titleTransform: "none",
       titleScale: 1.02,
+      bodyScale: 1,
+      titleTracking: "-0.02em",
+      bodyLineHeight: 1.44,
+      titleWeight: 700,
     },
     geometry: {
       cardRadius: 10,
       cardBorderWidth: 1,
       accentBarPosition: "left",
       gridStyle: "boxed",
+      paddingX: 76,
+      titleAlign: "left",
+      cardSurfaceStyle: "elevated",
+      decorativeMotif: "studio_frame",
+      footerStyle: "mono_stamp",
+      tableHeaderStyle: "subtle",
     },
   },
   {
@@ -72,11 +94,11 @@ export const BUILTIN_THEMES: ThemeDefinition[] = [
       background: "#F3F5F0",
       surface: "#FFFFFF",
       textPrimary: "#1B241E",
-      textSecondary: "#4C5B51",
+      textSecondary: "#48574D",
       accent: "#1B4332",
       accentContrast: "#FFFFFF",
       border: "#D5DDD2",
-      chartColors: ["#1B4332", "#40916C", "#74C69D", "#52796F", "#95A59A"],
+      chartColors: ["#1B4332", "#40916C", "#2D6A4F", "#52796F", "#74C69D"],
     },
     typography: {
       displayFontVar: "var(--font-cormorant), serif",
@@ -85,13 +107,23 @@ export const BUILTIN_THEMES: ThemeDefinition[] = [
       displayFontName: "Cormorant Garamond",
       bodyFontName: "Golos Text",
       titleTransform: "none",
-      titleScale: 1.12,
+      titleScale: 1.14,
+      bodyScale: 0.98,
+      titleTracking: "-0.01em",
+      bodyLineHeight: 1.52,
+      titleWeight: 700,
     },
     geometry: {
       cardRadius: 12,
       cardBorderWidth: 1,
       accentBarPosition: "none",
       gridStyle: "clean",
+      paddingX: 96,
+      titleAlign: "center",
+      cardSurfaceStyle: "flat",
+      decorativeMotif: "editorial_double_rule",
+      footerStyle: "minimal_index",
+      tableHeaderStyle: "subtle",
     },
   },
   {
@@ -107,7 +139,7 @@ export const BUILTIN_THEMES: ThemeDefinition[] = [
       accent: "#DC2626",
       accentContrast: "#FFFFFF",
       border: "#111111",
-      chartColors: ["#DC2626", "#111111", "#737373", "#EF4444", "#A3A3A3"],
+      chartColors: ["#DC2626", "#111111", "#525252", "#B91C1C", "#737373"],
     },
     typography: {
       displayFontVar: "var(--font-rubik), sans-serif",
@@ -116,13 +148,23 @@ export const BUILTIN_THEMES: ThemeDefinition[] = [
       displayFontName: "Rubik",
       bodyFontName: "IBM Plex Sans",
       titleTransform: "uppercase",
-      titleScale: 0.96,
+      titleScale: 0.94,
+      bodyScale: 0.98,
+      titleTracking: "0.03em",
+      bodyLineHeight: 1.4,
+      titleWeight: 700,
     },
     geometry: {
       cardRadius: 0,
       cardBorderWidth: 2,
       accentBarPosition: "left",
       gridStyle: "boxed",
+      paddingX: 72,
+      titleAlign: "left",
+      cardSurfaceStyle: "outlined",
+      decorativeMotif: "constructivist_corner",
+      footerStyle: "mono_stamp",
+      tableHeaderStyle: "accent",
     },
   },
   {
@@ -138,7 +180,7 @@ export const BUILTIN_THEMES: ThemeDefinition[] = [
       accent: "#0F766E",
       accentContrast: "#FFFFFF",
       border: "#CBD5E1",
-      chartColors: ["#0F766E", "#0284C7", "#334155", "#14B8A6", "#64748B"],
+      chartColors: ["#0F766E", "#0284C7", "#334155", "#0D9488", "#64748B"],
     },
     typography: {
       displayFontVar: "var(--font-golos), sans-serif",
@@ -148,15 +190,57 @@ export const BUILTIN_THEMES: ThemeDefinition[] = [
       bodyFontName: "Lora",
       titleTransform: "none",
       titleScale: 1,
+      bodyScale: 1,
+      titleTracking: "-0.015em",
+      bodyLineHeight: 1.48,
+      titleWeight: 600,
     },
     geometry: {
       cardRadius: 8,
       cardBorderWidth: 1,
       accentBarPosition: "top",
       gridStyle: "clean",
+      paddingX: 80,
+      titleAlign: "left",
+      cardSurfaceStyle: "elevated",
+      decorativeMotif: "nordic_band",
+      footerStyle: "minimal_index",
+      tableHeaderStyle: "accent",
     },
   },
 ];
+
+export function normalizeTheme(theme: ThemeDefinition): ThemeDefinition {
+  return {
+    ...theme,
+    typography: {
+      ...theme.typography,
+      titleTransform: theme.typography.titleTransform ?? "none",
+      titleScale: theme.typography.titleScale || 1,
+      bodyScale: theme.typography.bodyScale ?? 1,
+      titleTracking: theme.typography.titleTracking ?? "-0.02em",
+      bodyLineHeight: theme.typography.bodyLineHeight ?? 1.45,
+      titleWeight: theme.typography.titleWeight ?? 700,
+    },
+    geometry: {
+      ...theme.geometry,
+      paddingX: theme.geometry.paddingX ?? 80,
+      titleAlign: theme.geometry.titleAlign ?? "left",
+      cardSurfaceStyle: theme.geometry.cardSurfaceStyle ?? "flat",
+      decorativeMotif:
+        theme.geometry.decorativeMotif ??
+        (theme.geometry.gridStyle === "ruled"
+          ? "swiss_rules"
+          : theme.geometry.gridStyle === "boxed"
+            ? "studio_frame"
+            : "nordic_band"),
+      footerStyle:
+        theme.geometry.footerStyle ??
+        (theme.geometry.gridStyle === "ruled" ? "editorial_ruled" : "minimal_index"),
+      tableHeaderStyle: theme.geometry.tableHeaderStyle ?? "accent",
+    },
+  };
+}
 
 export function resolveTheme(
   themeId: string,
@@ -165,5 +249,28 @@ export function resolveTheme(
   const found =
     BUILTIN_THEMES.find((t) => t.id === themeId) ||
     customThemes.find((t) => t.id === themeId);
-  return found || BUILTIN_THEMES[0];
+  return normalizeTheme(found || BUILTIN_THEMES[0]);
+}
+
+export function getThemeCardStyle(theme: ThemeDefinition): CSSProperties {
+  const styleKind = theme.geometry.cardSurfaceStyle ?? "flat";
+  const isDarkBg = relativeLuminance(theme.palette.background) < 0.2;
+
+  const base: CSSProperties = {
+    backgroundColor: theme.palette.surface,
+    borderRadius: theme.geometry.cardRadius,
+    border: `${theme.geometry.cardBorderWidth}px solid ${theme.palette.border}`,
+  };
+
+  if (styleKind === "elevated") {
+    base.boxShadow = isDarkBg
+      ? "0 10px 28px rgba(0, 0, 0, 0.42)"
+      : "0 8px 24px rgba(15, 23, 42, 0.08)";
+  } else if (styleKind === "outlined") {
+    base.boxShadow = `4px 4px 0px ${theme.palette.border}`;
+  } else if (styleKind === "tinted") {
+    base.borderTop = `3px solid ${theme.palette.accent}`;
+  }
+
+  return base;
 }

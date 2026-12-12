@@ -15,7 +15,10 @@ import {
   ThemeDefinition,
 } from "@/types/presentation";
 import { buildGeneratedMockDeck } from "@/lib/mock/mock-presentations";
-import { BUILTIN_THEMES, resolveTheme } from "@/lib/themes/builtin-themes";
+import { BUILTIN_THEMES, normalizeTheme, resolveTheme } from "@/lib/themes/builtin-themes";
+import { applyThemeToSlides } from "@/lib/themes/apply-theme";
+import { auditAndFixThemeContrast } from "@/lib/themes/contrast-checker";
+import { generateThemeFromPrompt } from "@/lib/themes/theme-generator";
 import { reflowSlideToLayout } from "@/lib/layout/layout-catalog";
 import {
   addActivityToDb,
@@ -78,7 +81,10 @@ interface WorkspaceState {
   undo: (presentationId: string) => string | null;
   redo: (presentationId: string) => string | null;
 
-  setPresentationTheme: (presentationId: string, themeId: string) => void;
+  setPresentationTheme: (
+    presentationId: string,
+    themeId: string
+  ) => { themeName: string; adaptedCount: number } | null;
   applySlideLayout: (presentationId: string, slideId: string, layoutId: SlideLayoutId) => void;
   updateElementStyle: (
     presentationId: string,
@@ -128,6 +134,7 @@ interface WorkspaceState {
     overflowText: string
   ) => Slide | null;
 
+  saveCustomTheme: (theme: ThemeDefinition) => ThemeDefinition;
   addCustomTheme: (prompt: string, name?: string) => ThemeDefinition;
   deleteCustomTheme: (themeId: string) => void;
 
@@ -419,36 +426,19 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   setPresentationTheme: (presentationId, themeId) => {
     const deck = get().presentations.find((p) => p.id === presentationId);
-    if (!deck) return;
-    const theme = resolveTheme(themeId, get().customThemes);
+    if (!deck) return null;
+    const prevTheme = resolveTheme(deck.themeId, get().customThemes);
+    const nextTheme = resolveTheme(themeId, get().customThemes);
 
-    const slides = deck.slides.map((slide) => ({
-      ...slide,
-      elements: slide.elements.map((el) => {
-        if (el.type !== "text") return el;
-        const isDisplay = el.role === "title" || el.role === "stat" || el.role === "quote";
-        const nextColor =
-          el.role === "stat"
-            ? theme.palette.accent
-            : el.role === "subtitle"
-              ? theme.palette.textSecondary
-              : theme.palette.textPrimary;
-        return {
-          ...el,
-          style: {
-            ...el.style,
-            fontFamily: isDisplay
-              ? theme.typography.displayFontVar
-              : theme.typography.bodyFontVar,
-            color: nextColor,
-          },
-        };
-      }),
-    }));
+    const { slides, adaptedCount } = applyThemeToSlides(
+      deck.slides,
+      prevTheme,
+      nextTheme
+    );
 
     const nextDeck: Presentation = {
       ...deck,
-      themeId: theme.id,
+      themeId: nextTheme.id,
       slides,
       updatedAt: Date.now(),
     };
@@ -457,13 +447,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       historyByDeck: pushSnapshotToHistory(
         state.historyByDeck,
         deck,
-        `Смена стиля на «${theme.name}»`
+        `Смена стиля: ${nextTheme.name}`
       ),
       presentations: state.presentations.map((p) =>
         p.id === presentationId ? nextDeck : p
       ),
     }));
     persistAsync(() => savePresentationToDb(nextDeck));
+    return { themeName: nextTheme.name, adaptedCount };
   },
 
   applySlideLayout: (presentationId, slideId, layoutId) => {
@@ -1123,63 +1114,49 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     return newSlide;
   },
 
-  addCustomTheme: (prompt, name) => {
-    const cleanPrompt = prompt.trim();
-    const isDark = /тёмн|темн|ноч|dark|графит|угол/i.test(cleanPrompt);
-    const isWarm = /терракот|тёпл|тепл|песч|warm|оранж/i.test(cleanPrompt);
-    const isGreen = /зелен|лес|шалфей|эко|botan|green/i.test(cleanPrompt);
-
-    const base = BUILTIN_THEMES[0];
-    const theme: ThemeDefinition = {
-      id: generateId("theme"),
-      name: name?.trim() || cleanPrompt.slice(0, 28) || "Пользовательский стиль",
-      description: cleanPrompt || "Созданный стиль оформления",
+  saveCustomTheme: (rawTheme) => {
+    const normalized = normalizeTheme({
+      ...rawTheme,
       isBuiltin: false,
-      prompt: cleanPrompt,
-      palette: isDark
-        ? {
-            background: "#13161B",
-            surface: "#1D222A",
-            textPrimary: "#F3F4F6",
-            textSecondary: "#9CA3AF",
-            accent: isWarm ? "#F59E0B" : "#60A5FA",
-            accentContrast: "#0F172A",
-            border: "#2E3540",
-            chartColors: ["#60A5FA", "#34D399", "#F59E0B", "#A78BFA", "#94A3B8"],
-          }
-        : {
-            background: isWarm ? "#FAF6F0" : isGreen ? "#F2F6F3" : "#F8FAFC",
-            surface: "#FFFFFF",
-            textPrimary: "#18181B",
-            textSecondary: "#52525B",
-            accent: isWarm ? "#C2410C" : isGreen ? "#15803D" : "#1D4ED8",
-            accentContrast: "#FFFFFF",
-            border: isWarm ? "#E7DFD3" : "#E2E8F0",
-            chartColors: isWarm
-              ? ["#C2410C", "#18181B", "#D97706", "#78716C", "#A8A29E"]
-              : ["#15803D", "#0F766E", "#18181B", "#64748B", "#94A3B8"],
-          },
-      typography: base.typography,
-      geometry: {
-        cardRadius: isWarm ? 8 : 6,
-        cardBorderWidth: 1,
-        accentBarPosition: "top",
-        gridStyle: "clean",
-      },
-    };
+      createdAt: rawTheme.createdAt ?? Date.now(),
+    });
+    const { theme } = auditAndFixThemeContrast(normalized);
 
-    set((state) => ({ customThemes: [theme, ...state.customThemes] }));
+    set((state) => {
+      const exists = state.customThemes.some((t) => t.id === theme.id);
+      return {
+        customThemes: exists
+          ? state.customThemes.map((t) => (t.id === theme.id ? theme : t))
+          : [theme, ...state.customThemes],
+      };
+    });
     persistAsync(() => saveCustomThemeToDb(theme));
     return theme;
   },
 
+  addCustomTheme: (prompt, name) => {
+    const { theme } = generateThemeFromPrompt(prompt, { name });
+    return get().saveCustomTheme(theme);
+  },
+
   deleteCustomTheme: (themeId) => {
+    const deletedTheme = get().customThemes.find((t) => t.id === themeId);
+    const fallbackTheme = normalizeTheme(BUILTIN_THEMES[0]);
     const affectedDecks: Presentation[] = [];
+
     set((state) => ({
       customThemes: state.customThemes.filter((t) => t.id !== themeId),
       presentations: state.presentations.map((p) => {
         if (p.themeId !== themeId) return p;
-        const updated = { ...p, themeId: BUILTIN_THEMES[0].id };
+        const { slides } = deletedTheme
+          ? applyThemeToSlides(p.slides, deletedTheme, fallbackTheme)
+          : { slides: p.slides };
+        const updated: Presentation = {
+          ...p,
+          themeId: fallbackTheme.id,
+          slides,
+          updatedAt: Date.now(),
+        };
         affectedDecks.push(updated);
         return updated;
       }),

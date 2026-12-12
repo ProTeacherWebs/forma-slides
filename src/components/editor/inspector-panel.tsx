@@ -10,6 +10,7 @@ import {
   MagicWand,
   Palette,
   Plus,
+  SlidersHorizontal,
   Trash,
   X,
 } from "@phosphor-icons/react";
@@ -38,6 +39,7 @@ interface InspectorPanelProps {
   onSelectLayout: (layoutId: SlideLayoutId) => void;
   onSelectTheme: (themeId: string) => void;
   onCreateCustomTheme: (prompt: string) => void;
+  onOpenThemeStudio: (initialPrompt: string) => void;
   onDeleteCustomTheme: (themeId: string) => void;
   onPreviewAiEdit: (scope: AiScope, instruction: string) => void;
   onSaveManualVersion: (label: string) => void;
@@ -185,6 +187,7 @@ export function InspectorPanel({
   onSelectLayout,
   onSelectTheme,
   onCreateCustomTheme,
+  onOpenThemeStudio,
   onDeleteCustomTheme,
   onPreviewAiEdit,
   onSaveManualVersion,
@@ -286,71 +289,167 @@ export function InspectorPanel({
 
         {tab === "theme" && (
           <div className="space-y-4">
+            {themes.some((t) => !t.isBuiltin) && (
+              <div>
+                <h3 className="text-xs font-semibold text-ink">Ваши стили</h3>
+                <div className="mt-2 space-y-2">
+                  {themes
+                    .filter((t) => !t.isBuiltin)
+                    .map((t) => {
+                      const active = currentThemeId === t.id;
+                      return (
+                        <div
+                          key={t.id}
+                          className={cn(
+                            "flex items-center justify-between gap-2 rounded-[6px] border p-2.5 transition-colors",
+                            active
+                              ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]"
+                              : "border-hairline bg-chrome"
+                          )}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onSelectTheme(t.id)}
+                            className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
+                          >
+                            <div
+                              className="relative flex h-9 w-11 shrink-0 items-center justify-center overflow-hidden border"
+                              style={{
+                                backgroundColor: t.palette.background,
+                                borderColor: t.palette.border,
+                                borderRadius: Math.min(8, t.geometry.cardRadius),
+                                color: t.palette.textPrimary,
+                              }}
+                            >
+                              {t.geometry.accentBarPosition === "top" && (
+                                <span
+                                  className="absolute top-0 right-0 left-0 h-[3px]"
+                                  style={{ backgroundColor: t.palette.accent }}
+                                />
+                              )}
+                              {t.geometry.accentBarPosition === "left" && (
+                                <span
+                                  className="absolute top-0 bottom-0 left-0 w-[3px]"
+                                  style={{ backgroundColor: t.palette.accent }}
+                                />
+                              )}
+                              <span
+                                className="text-xs font-bold"
+                                style={{ fontFamily: t.typography.displayFontVar }}
+                              >
+                                Аа
+                              </span>
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate text-xs font-semibold text-ink">
+                                  {t.name}
+                                </span>
+                                <span className="rounded-[3px] border border-hairline bg-surface px-1 py-0 font-mono text-[9px] font-medium text-muted">
+                                  AA
+                                </span>
+                              </div>
+                              <div className="truncate text-[11px] text-muted">
+                                {t.typography.displayFontName} + {t.typography.bodyFontName}
+                              </div>
+                            </div>
+                          </button>
+                          <div className="flex items-center gap-1">
+                            {active && (
+                              <Check
+                                size={14}
+                                weight="bold"
+                                className="text-[var(--accent-primary)]"
+                              />
+                            )}
+                            <button
+                              type="button"
+                              title="Удалить пользовательский стиль"
+                              aria-label="Удалить стиль"
+                              onClick={() => onDeleteCustomTheme(t.id)}
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] text-muted hover:bg-surface hover:text-[var(--status-danger)] cursor-pointer"
+                            >
+                              <Trash size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            )}
+
             <div>
-              <h3 className="text-xs font-semibold text-ink">Стили оформления</h3>
+              <h3 className="text-xs font-semibold text-ink">
+                Встроенные стили ({themes.filter((t) => t.isBuiltin).length})
+              </h3>
               <p className="mt-1 text-[11px] text-muted">
-                Полная перестройка шрифтовых пар, геометрии рамок и палитры.
+                Перестройка шрифтовых пар, декоративных рамок, таблиц и палитры.
               </p>
 
               <div className="mt-3 space-y-2">
-                {themes.map((t) => {
-                  const active = currentThemeId === t.id;
-                  return (
-                    <div
-                      key={t.id}
-                      className={cn(
-                        "flex items-center justify-between gap-2 rounded-[6px] border p-2.5 transition-colors",
-                        active
-                          ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]"
-                          : "border-hairline bg-chrome"
-                      )}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onSelectTheme(t.id)}
-                        className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
+                {themes
+                  .filter((t) => t.isBuiltin)
+                  .map((t) => {
+                    const active = currentThemeId === t.id;
+                    return (
+                      <div
+                        key={t.id}
+                        className={cn(
+                          "flex items-center justify-between gap-2 rounded-[6px] border p-2.5 transition-colors",
+                          active
+                            ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]"
+                            : "border-hairline bg-chrome"
+                        )}
                       >
-                        <div
-                          className="flex h-8 w-10 shrink-0 items-center justify-center rounded-[4px] border"
-                          style={{
-                            backgroundColor: t.palette.background,
-                            borderColor: t.palette.border,
-                            color: t.palette.textPrimary,
-                          }}
+                        <button
+                          type="button"
+                          onClick={() => onSelectTheme(t.id)}
+                          className="flex min-w-0 flex-1 items-center gap-2.5 text-left cursor-pointer"
                         >
-                          <span
-                            className="text-xs font-bold"
-                            style={{ fontFamily: t.typography.displayFontVar }}
+                          <div
+                            className="relative flex h-9 w-11 shrink-0 items-center justify-center overflow-hidden border"
+                            style={{
+                              backgroundColor: t.palette.background,
+                              borderColor: t.palette.border,
+                              borderRadius: Math.min(8, t.geometry.cardRadius),
+                              color: t.palette.textPrimary,
+                            }}
                           >
-                            Аа
-                          </span>
-                        </div>
-                        <div className="min-w-0">
-                          <div className="truncate text-xs font-semibold text-ink">{t.name}</div>
-                          <div className="truncate text-[11px] text-muted">
-                            {t.typography.displayFontName} + {t.typography.bodyFontName}
+                            {t.geometry.accentBarPosition === "top" && (
+                              <span
+                                className="absolute top-0 right-0 left-0 h-[3px]"
+                                style={{ backgroundColor: t.palette.accent }}
+                              />
+                            )}
+                            {t.geometry.accentBarPosition === "left" && (
+                              <span
+                                className="absolute top-0 bottom-0 left-0 w-[3px]"
+                                style={{ backgroundColor: t.palette.accent }}
+                              />
+                            )}
+                            <span
+                              className="text-xs font-bold"
+                              style={{ fontFamily: t.typography.displayFontVar }}
+                            >
+                              Аа
+                            </span>
                           </div>
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-semibold text-ink">{t.name}</div>
+                            <div className="truncate text-[11px] text-muted">
+                              {t.typography.displayFontName} + {t.typography.bodyFontName}
+                            </div>
+                          </div>
+                        </button>
+                        <div className="flex items-center gap-1">
+                          {active && (
+                            <Check size={14} weight="bold" className="text-[var(--accent-primary)]" />
+                          )}
                         </div>
-                      </button>
-                      <div className="flex items-center gap-1">
-                        {active && (
-                          <Check size={14} weight="bold" className="text-[var(--accent-primary)]" />
-                        )}
-                        {!t.isBuiltin && (
-                          <button
-                            type="button"
-                            title="Удалить пользовательский стиль"
-                            aria-label="Удалить стиль"
-                            onClick={() => onDeleteCustomTheme(t.id)}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-[4px] text-muted hover:bg-surface hover:text-[var(--status-danger)] cursor-pointer"
-                          >
-                            <Trash size={13} />
-                          </button>
-                        )}
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
               </div>
             </div>
 
@@ -366,18 +465,28 @@ export function InspectorPanel({
                 placeholder="Например: Тёплая журнальная палитра, кремовая бумага, терракотовые акценты"
                 className="mt-2 w-full resize-none rounded-[6px] border border-hairline bg-recess p-2.5 text-xs text-ink placeholder:text-muted focus:border-[var(--accent-primary)] focus:bg-surface focus:outline-none"
               />
-              <button
-                type="button"
-                disabled={!themePrompt.trim()}
-                onClick={() => {
-                  onCreateCustomTheme(themePrompt);
-                  setThemePrompt("");
-                }}
-                className="mt-2 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[6px] border border-hairline bg-chrome text-xs font-medium text-ink transition-colors hover:bg-recess disabled:opacity-45 cursor-pointer"
-              >
-                <Plus size={14} weight="bold" />
-                <span>Создать и применить стиль</span>
-              </button>
+              <div className="mt-2 flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  disabled={!themePrompt.trim()}
+                  onClick={() => {
+                    onCreateCustomTheme(themePrompt);
+                    setThemePrompt("");
+                  }}
+                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[6px] border border-hairline bg-chrome text-xs font-medium text-ink transition-colors hover:bg-recess disabled:opacity-45 cursor-pointer"
+                >
+                  <Plus size={14} weight="bold" />
+                  <span>Создать и применить</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenThemeStudio(themePrompt)}
+                  className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-[6px] text-xs font-medium text-[var(--accent-primary)] hover:bg-[var(--accent-soft)] cursor-pointer"
+                >
+                  <SlidersHorizontal size={13} />
+                  <span>Настроить в студии с превью</span>
+                </button>
+              </div>
             </div>
           </div>
         )}

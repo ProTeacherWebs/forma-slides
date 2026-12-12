@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ChartElement, ThemeDefinition } from "@/types/presentation";
+import { getThemeCardStyle } from "@/lib/themes/builtin-themes";
 
 interface TooltipInfo {
   label: string;
@@ -63,11 +64,7 @@ export function SlideChart({
     return (
       <div
         className="relative flex h-full w-full flex-col justify-between p-5"
-        style={{
-          backgroundColor: theme.palette.surface,
-          borderRadius: theme.geometry.cardRadius,
-          border: `${theme.geometry.cardBorderWidth}px solid ${theme.palette.border}`,
-        }}
+        style={getThemeCardStyle(theme)}
       >
         <div className="flex items-center justify-between gap-3">
           <div
@@ -182,11 +179,7 @@ export function SlideChart({
   return (
     <div
       className="relative flex h-full w-full flex-col justify-between p-5"
-      style={{
-        backgroundColor: theme.palette.surface,
-        borderRadius: theme.geometry.cardRadius,
-        border: `${theme.geometry.cardBorderWidth}px solid ${theme.palette.border}`,
-      }}
+      style={getThemeCardStyle(theme)}
     >
       <div className="flex items-center justify-between gap-4">
         <div

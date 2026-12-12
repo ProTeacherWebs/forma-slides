@@ -1,6 +1,7 @@
 "use client";
 
 import { TableElement, ThemeDefinition } from "@/types/presentation";
+import { getThemeCardStyle } from "@/lib/themes/builtin-themes";
 import { stripNonBreakingSpaces } from "@/lib/layout/typography";
 import { cn } from "@/lib/utils";
 
@@ -39,29 +40,49 @@ export function SlideTable({
     onUpdateTable({ ...element, rows: nextRows });
   };
 
+  const headerStyleKind = theme.geometry.tableHeaderStyle ?? "accent";
+  const headerRowStyle: React.CSSProperties =
+    element.headerBgColor
+      ? {
+          backgroundColor: element.headerBgColor,
+          color: element.headerTextColor || theme.palette.accentContrast,
+        }
+      : headerStyleKind === "subtle"
+        ? {
+            backgroundColor: theme.palette.background,
+            color: theme.palette.textPrimary,
+            borderBottom: `2px solid ${theme.palette.accent}`,
+          }
+        : headerStyleKind === "underline"
+          ? {
+              backgroundColor: theme.palette.surface,
+              color: theme.palette.textPrimary,
+              borderBottom: `2px solid ${theme.palette.border}`,
+            }
+          : {
+              backgroundColor: theme.palette.accent,
+              color: theme.palette.accentContrast,
+            };
+
   return (
     <div
       className="h-full w-full overflow-hidden"
       style={{
-        backgroundColor: theme.palette.surface,
-        borderRadius: theme.geometry.cardRadius,
-        border: `${theme.geometry.cardBorderWidth}px solid ${theme.palette.border}`,
+        ...getThemeCardStyle(theme),
         fontFamily: theme.typography.bodyFontVar,
       }}
     >
       <table className="h-full w-full border-collapse text-left text-[17px]">
         <thead>
-          <tr
-            style={{
-              backgroundColor: element.headerBgColor || theme.palette.accent,
-              color: element.headerTextColor || theme.palette.accentContrast,
-            }}
-          >
+          <tr style={headerRowStyle}>
             {element.headers.map((h, colIdx) => (
               <th
                 key={colIdx}
                 className={cn(
                   "px-4 py-3 font-semibold outline-none",
+                  headerStyleKind === "underline" &&
+                    !element.headerBgColor &&
+                    "text-[14px] tracking-wider uppercase",
                   canEdit && "cursor-text focus:ring-2 focus:ring-inset focus:ring-white/60"
                 )}
                 style={{ fontFamily: theme.typography.displayFontVar }}

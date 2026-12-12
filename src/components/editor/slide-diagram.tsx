@@ -1,6 +1,7 @@
 "use client";
 
 import { DiagramElement, ThemeDefinition } from "@/types/presentation";
+import { getThemeCardStyle } from "@/lib/themes/builtin-themes";
 
 export function SlideDiagram({
   element,
@@ -90,11 +91,7 @@ export function SlideDiagram({
             <div
               key={child.id}
               className="flex flex-col justify-between p-4"
-              style={{
-                backgroundColor: theme.palette.surface,
-                borderRadius: theme.geometry.cardRadius,
-                border: `${theme.geometry.cardBorderWidth}px solid ${theme.palette.border}`,
-              }}
+              style={getThemeCardStyle(theme)}
             >
               <span
                 className="font-mono text-[12px] font-semibold"
@@ -147,11 +144,7 @@ export function SlideDiagram({
             <div
               key={node.id}
               className="flex flex-col justify-between p-5"
-              style={{
-                backgroundColor: theme.palette.surface,
-                borderRadius: theme.geometry.cardRadius,
-                border: `${theme.geometry.cardBorderWidth}px solid ${theme.palette.border}`,
-              }}
+              style={getThemeCardStyle(theme)}
             >
               <div className="flex items-center justify-between">
                 <span
@@ -215,11 +208,7 @@ export function SlideDiagram({
         <div
           key={node.id}
           className="relative flex flex-col justify-between p-5"
-          style={{
-            backgroundColor: theme.palette.surface,
-            borderRadius: theme.geometry.cardRadius,
-            border: `${theme.geometry.cardBorderWidth}px solid ${theme.palette.border}`,
-          }}
+          style={getThemeCardStyle(theme)}
         >
           <div className="flex items-center justify-between">
             <span

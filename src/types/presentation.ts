@@ -108,12 +108,24 @@ export interface Slide {
   elements: SlideElement[];
 }
 
+export type ThemeDecorativeMotif =
+  | "swiss_rules"
+  | "studio_frame"
+  | "editorial_double_rule"
+  | "constructivist_corner"
+  | "nordic_band";
+
+export type ThemeCardSurfaceStyle = "flat" | "elevated" | "outlined" | "tinted";
+export type ThemeFooterStyle = "editorial_ruled" | "minimal_index" | "mono_stamp" | "hidden";
+export type ThemeTableHeaderStyle = "accent" | "subtle" | "underline";
+
 export interface ThemeDefinition {
   id: string;
   name: string;
   description: string;
   isBuiltin: boolean;
   prompt?: string;
+  createdAt?: number;
   palette: {
     background: string;
     surface: string;
@@ -132,12 +144,22 @@ export interface ThemeDefinition {
     bodyFontName: string;
     titleTransform?: "none" | "uppercase";
     titleScale: number;
+    bodyScale?: number;
+    titleTracking?: string;
+    bodyLineHeight?: number;
+    titleWeight?: 600 | 700;
   };
   geometry: {
     cardRadius: number;
     cardBorderWidth: number;
     accentBarPosition: "top" | "left" | "none";
     gridStyle: "clean" | "ruled" | "boxed";
+    paddingX?: number;
+    titleAlign?: "left" | "center";
+    cardSurfaceStyle?: ThemeCardSurfaceStyle;
+    decorativeMotif?: ThemeDecorativeMotif;
+    footerStyle?: ThemeFooterStyle;
+    tableHeaderStyle?: ThemeTableHeaderStyle;
   };
 }
 

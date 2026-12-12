@@ -29,6 +29,7 @@ import { AiScope, InspectorPanel } from "@/components/editor/inspector-panel";
 import { AiDiffPreviewModal } from "@/components/editor/ai-diff-preview-modal";
 import { VersionPreviewModal } from "@/components/editor/version-preview-modal";
 import { ChartEditorModal } from "@/components/charts/chart-editor-modal";
+import { CustomThemeModal } from "@/components/editor/custom-theme-modal";
 import { DiagramEditorModal } from "@/components/editor/diagram-editor-modal";
 import { ImageEditorModal } from "@/components/editor/image-editor-modal";
 import { PresentOverlay } from "@/components/editor/present-overlay";
@@ -63,6 +64,7 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
   const splitTextOverflowToNextSlide = useWorkspaceStore(
     (s) => s.splitTextOverflowToNextSlide
   );
+  const saveCustomTheme = useWorkspaceStore((s) => s.saveCustomTheme);
   const addCustomTheme = useWorkspaceStore((s) => s.addCustomTheme);
   const deleteCustomTheme = useWorkspaceStore((s) => s.deleteCustomTheme);
   const saveManualVersion = useWorkspaceStore((s) => s.saveManualVersion);
@@ -86,6 +88,7 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
   const [editingChartEl, setEditingChartEl] = useState<ChartElement | null>(null);
   const [editingDiagramEl, setEditingDiagramEl] = useState<DiagramElement | null>(null);
   const [editingImageEl, setEditingImageEl] = useState<ImageElement | null>(null);
+  const [themeStudioPrompt, setThemeStudioPrompt] = useState<string | null>(null);
   const [zoomOffset, setZoomOffset] = useState(1);
   const [baseScale, setBaseScale] = useState(0.65);
   const [notice, setNotice] = useState<string | null>(null);
@@ -690,12 +693,29 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
           versions={deckVersions}
           modelPreference={modelPreference}
           onSelectLayout={(layoutId) => applySlideLayout(deck.id, activeSlide.id, layoutId)}
-          onSelectTheme={(themeId) => setPresentationTheme(deck.id, themeId)}
+          onSelectTheme={(themeId) => {
+            const res = setPresentationTheme(deck.id, themeId);
+            if (!res) return;
+            setNotice(
+              res.adaptedCount > 0
+                ? `Применён стиль «${res.themeName}» · шрифт адаптирован в ${res.adaptedCount} блок(ах).`
+                : `Применён стиль «${res.themeName}».`
+            );
+          }}
           onCreateCustomTheme={(prompt) => {
             const created = addCustomTheme(prompt);
-            setPresentationTheme(deck.id, created.id);
+            const res = setPresentationTheme(deck.id, created.id);
+            setNotice(
+              res && res.adaptedCount > 0
+                ? `Создан стиль «${created.name}» (WCAG AA) · адаптировано блоков: ${res.adaptedCount}.`
+                : `Создан и применён стиль «${created.name}» с контролем контраста WCAG AA.`
+            );
           }}
-          onDeleteCustomTheme={deleteCustomTheme}
+          onOpenThemeStudio={(initialPrompt) => setThemeStudioPrompt(initialPrompt)}
+          onDeleteCustomTheme={(themeId) => {
+            deleteCustomTheme(themeId);
+            setNotice("Пользовательский стиль удалён.");
+          }}
           onPreviewAiEdit={handlePreviewAiEdit}
           onSaveManualVersion={(label) => {
             saveManualVersion(deck.id, label);
@@ -802,6 +822,27 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
         }}
         onClose={() => setPreviewVersion(null)}
       />
+
+      {themeStudioPrompt !== null && (
+        <CustomThemeModal
+          key={themeStudioPrompt}
+          open
+          initialPrompt={themeStudioPrompt}
+          previewSlide={activeSlide}
+          currentTheme={theme}
+          onClose={() => setThemeStudioPrompt(null)}
+          onSaveAndApply={(newTheme) => {
+            const saved = saveCustomTheme(newTheme);
+            const res = setPresentationTheme(deck.id, saved.id);
+            setThemeStudioPrompt(null);
+            setNotice(
+              res && res.adaptedCount > 0
+                ? `Стиль «${saved.name}» сохранён · адаптировано блоков: ${res.adaptedCount}.`
+                : `Стиль «${saved.name}» сохранён и применён.`
+            );
+          }}
+        />
+      )}
 
       <PresentOverlay
         open={presentOpen}

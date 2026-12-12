@@ -4,23 +4,24 @@
 
 ---
 
-## Текущий статус (после Шага 4)
-- **Завершены Шаги 1–4:**
+## Текущий статус (после Шага 5)
+- **Завершены Шаги 1–5:**
   - **Шаг 1 (UI-First):** Next.js 15 + Tailwind v4, дизайн-система `DESIGN.md`, 14 локальных `.ttf` шрифтов с кириллицей в `public/fonts/`, главный экран (`/`) и трёхпанельный редактор (`/editor/[id]`), репозиторий на GitHub (`ProTeacherWebs/forma-slides`).
   - **Шаг 2 (Persistence & History):** Dexie (`FormaSlidesDB` в IndexedDB: `presentations`, `customThemes`, `projectVersions`, `activityHistory`), UI-настройки в `localStorage`, фильтры/сортировка проектов, журнал истории, предпросмотр версий и стек `Undo / Redo` (до 50 шагов, `Ctrl+Z` / `Ctrl+Y`).
   - **Шаг 3 (Canvas & Typography):** прямое inline-редактирование текста по клику, `FloatingTextToolbar` с ползунком `10–96px`, B/I/U, списками и цветами, Drag & Drop и 8-точечный Resize на Pointer Events с магнитными направляющими, `typography.ts` (неразрывные пробелы, запрет висячей буквы) и `overflow-engine.ts` (автоподгонка шрифта, смена макета, перенос на новый слайд).
   - **Шаг 4 (Layouts, Charts, Tables, Diagrams, Present):** 12 умных макетов с сохранением визуальных данных при `reflowSlideToLayout`, интерактивные SVG-чарты (`SlideChart` с hover-tooltip) + `ChartEditorModal`, inline-редактируемые таблицы (`SlideTable` + быстрые +/- строки и колонки), 3 типа блок-схем (`process_steps`, `hierarchy`, `cycle` + `DiagramEditorModal`), загрузчик/сжатие изображений (`ImageEditorModal`), настройка фигур (`FloatingElementToolbar`) и улучшенный `PresentOverlay` (Fullscreen API, прогресс-бар, авто-скрытие панели, клик-навигация).
-- **Проверенные команды (Шаг 4):** `npm.cmd run lint`, `npx.cmd tsc --noEmit`, `npm.cmd run build` (0 ошибок и 0 предупреждений).
-- **Следующий шаг:** **Шаг 5** — Стили оформления: полноценная перестройка композиции и типографики для 5 встроенных тем, мгновенное переключение с проверкой переполнения, WCAG AA проверка контраста (`contrast-checker.ts`) и генерация/сохранение/удаление пользовательских стилей.
+  - **Шаг 5 (Themes & Contrast Studio):** расширена схема `ThemeDefinition` (`bodyScale`, `titleTracking`, `bodyLineHeight`, `titleWeight`, `paddingX`, `titleAlign`, `cardSurfaceStyle`, `decorativeMotif`, `footerStyle`, `tableHeaderStyle`, `createdAt`); 5 встроенных стилей перестраивают композицию слайдов, карточек, таблиц (`SlideTable`), схем и диаграмм; создан модуль WCAG AA проверки и автокоррекции контраста `contrast-checker.ts`; реализован движок переключения тем `apply-theme.ts` с пропорциональным масштабированием шрифтов и перепроверкой переполнения; создан генератор по промпту (`theme-generator.ts`) и «Студия пользовательского стиля» (`CustomThemeModal`) с живым 16:9 превью, сохранением в IndexedDB и удалением.
+- **Проверенные команды (Шаг 5):** `npm.cmd run lint`, `npx.cmd tsc --noEmit`, `npm.cmd run build` (0 ошибок и 0 предупреждений).
+- **Следующий шаг:** **Шаг 6** — Мульти-LLM бэкенд (Gemini Hydrogen + Groq GPT), умный маршрутизатор (`router.ts`), генерация тем через `/api/ai/theme` и потоковый SSE-генератор презентаций `/api/ai/generate` (3–30 слайдов).
 
 ---
 
 ## Карта ключевых файлов проекта
 - **Конфигурация и шрифты:** `package.json`, `tsconfig.json`, `next.config.ts` (`serverExternalPackages: ["pdfkit"]`), `postcss.config.mjs`, `eslint.config.mjs`, `.env.example`, `public/fonts/*.ttf` (14 файлов)
 - **Типы и стор:** `src/types/presentation.ts`, `src/store/workspace-store.ts`, `src/lib/db/forma-db.ts`, `src/lib/storage/ui-prefs.ts`, `src/components/providers/workspace-hydrator.tsx`, `src/components/providers/theme-provider.tsx`
-- **Вёрстка и темы:** `src/lib/layout/typography.ts`, `src/lib/layout/overflow-engine.ts`, `src/lib/layout/layout-catalog.ts` (12 макетов), `src/lib/themes/builtin-themes.ts` (5 тем)
+- **Вёрстка и темы:** `src/lib/layout/typography.ts`, `src/lib/layout/overflow-engine.ts`, `src/lib/layout/layout-catalog.ts` (12 макетов), `src/lib/themes/builtin-themes.ts` (5 тем + `getThemeCardStyle` + `normalizeTheme`), `src/lib/themes/contrast-checker.ts`, `src/lib/themes/apply-theme.ts`, `src/lib/themes/theme-generator.ts`
 - **Главный экран:** `src/app/page.tsx`, `src/components/home/home-header.tsx`, `src/components/home/creator-panel.tsx`, `src/components/home/project-grid.tsx`, `src/components/home/history-panel.tsx`, `src/components/ui/brand-mark.tsx`, `src/components/ui/model-switcher.tsx`
-- **Редактор:** `src/app/editor/[id]/page.tsx`, `src/components/editor/editor-workspace.tsx`, `src/components/editor/slide-renderer.tsx`, `src/components/editor/top-toolbar.tsx`, `src/components/editor/slide-rail.tsx`, `src/components/editor/floating-text-toolbar.tsx`, `src/components/editor/floating-element-toolbar.tsx`, `src/components/editor/inspector-panel.tsx`, `src/components/editor/slide-table.tsx`, `src/components/editor/slide-diagram.tsx`, `src/components/editor/diagram-editor-modal.tsx`, `src/components/editor/image-editor-modal.tsx`, `src/components/editor/ai-diff-preview-modal.tsx`, `src/components/editor/version-preview-modal.tsx`, `src/components/editor/present-overlay.tsx`
+- **Редактор:** `src/app/editor/[id]/page.tsx`, `src/components/editor/editor-workspace.tsx`, `src/components/editor/slide-renderer.tsx`, `src/components/editor/top-toolbar.tsx`, `src/components/editor/slide-rail.tsx`, `src/components/editor/floating-text-toolbar.tsx`, `src/components/editor/floating-element-toolbar.tsx`, `src/components/editor/inspector-panel.tsx`, `src/components/editor/custom-theme-modal.tsx`, `src/components/editor/slide-table.tsx`, `src/components/editor/slide-diagram.tsx`, `src/components/editor/diagram-editor-modal.tsx`, `src/components/editor/image-editor-modal.tsx`, `src/components/editor/ai-diff-preview-modal.tsx`, `src/components/editor/version-preview-modal.tsx`, `src/components/editor/present-overlay.tsx`
 - **Чарты:** `src/components/charts/slide-chart.tsx`, `src/components/charts/chart-editor-modal.tsx`
 
 ---
@@ -39,7 +40,7 @@
 - [x] **Шаг 2:** Локальное хранилище (IndexedDB), управление проектами и история версий
 - [x] **Шаг 3:** Визуальный редактор холста, Drag & Drop, переполнение и типографика
 - [x] **Шаг 4:** Умные макеты, интерактивные чарты, таблицы, схемы и Present Mode
-- [ ] **Шаг 5:** Стили оформления: 5 встроенных тем и генератор кастомных стилей
+- [x] **Шаг 5:** Стили оформления: 5 встроенных тем и генератор кастомных стилей
 - [ ] **Шаг 6:** Мульти-LLM бэкенд (Gemini Hydrogen + Groq GPT) и SSE-стриминг
 - [ ] **Шаг 7:** Создание из материалов и выделенный модуль импорта PPTX
 - [ ] **Шаг 8:** Встроенный AI-редактор с выбором области, Diff «до/после» и атомарным Undo
@@ -53,4 +54,5 @@
 - `4b9121d` — feat(step-1): initialize Next.js 15 app, anti-slop design system and visual UI prototype
 - `4622259` — feat(step-2): add IndexedDB persistence with Dexie, project history, version preview and Undo/Redo stack
 - `cf66532` — feat(step-3): add inline text editing, font slider toolbar, pointer Drag & Drop/Resize, typography and overflow engine
-- *(Шаг 4 будет записан после коммита)*
+- `8d016c3` — feat(step-4): add 12 smart layouts, interactive SVG charts, editable tables, diagrams, image uploader and present mode
+- *(Шаг 5 фиксируется коммитом)*

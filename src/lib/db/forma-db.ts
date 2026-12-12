@@ -5,6 +5,7 @@ import {
   ProjectVersion,
   ThemeDefinition,
 } from "@/types/presentation";
+import { normalizeTheme } from "@/lib/themes/builtin-themes";
 import {
   MOCK_ACTIVITY,
   MOCK_PRESENTATIONS,
@@ -83,12 +84,16 @@ export async function loadAllWorkspaceData(): Promise<{
 
   await seedDatabaseIfFirstRun(db);
 
-  const [presentations, customThemes, versions, activity] = await Promise.all([
+  const [presentations, rawCustomThemes, versions, activity] = await Promise.all([
     db.presentations.orderBy("updatedAt").reverse().toArray(),
-    db.customThemes.orderBy("createdAt").reverse().toArray(),
+    db.customThemes.toArray(),
     db.projectVersions.orderBy("createdAt").reverse().toArray(),
     db.activityHistory.orderBy("createdAt").reverse().toArray(),
   ]);
+
+  const customThemes = rawCustomThemes
+    .map(normalizeTheme)
+    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
 
   return { presentations, customThemes, versions, activity };
 }
@@ -111,7 +116,12 @@ export async function deletePresentationFromDb(id: string): Promise<void> {
 export async function saveCustomThemeToDb(theme: ThemeDefinition): Promise<void> {
   const db = getFormaDb();
   if (!db) return;
-  await db.customThemes.put(structuredClone(theme));
+  await db.customThemes.put(
+    structuredClone({
+      ...theme,
+      createdAt: theme.createdAt ?? Date.now(),
+    })
+  );
 }
 
 export async function deleteCustomThemeFromDb(id: string): Promise<void> {
