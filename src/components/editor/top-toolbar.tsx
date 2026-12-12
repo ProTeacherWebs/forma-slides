@@ -14,6 +14,7 @@ import {
   Play,
   Plus,
   SidebarSimple,
+  Square,
   Sun,
   Table,
   TextT,
@@ -167,6 +168,7 @@ export function TopToolbar({
                 { type: "table" as const, label: "Таблица", icon: Table },
                 { type: "diagram" as const, label: "Блок-схема", icon: FlowArrow },
                 { type: "image" as const, label: "Изображение", icon: ImageIcon },
+                { type: "shape" as const, label: "Фигура / плашка", icon: Square },
               ].map((item) => {
                 const Icon = item.icon;
                 return (

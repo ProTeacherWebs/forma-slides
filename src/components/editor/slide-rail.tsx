@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ArrowDown, ArrowUp, Copy, Plus, Trash } from "@phosphor-icons/react";
 import { motion } from "motion/react";
 import { Slide, ThemeDefinition } from "@/types/presentation";
@@ -27,6 +28,9 @@ export function SlideRail({
   onDeleteSlide,
   onMoveSlide,
 }: SlideRailProps) {
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
+
   return (
     <aside
       aria-label="Список слайдов"
@@ -50,14 +54,44 @@ export function SlideRail({
 
       {slides.map((slide, idx) => {
         const active = slide.id === activeSlideId;
+        const isDropTarget = dropIndex === idx && dragIndex !== null && dragIndex !== idx;
+
         return (
           <div
             key={slide.id}
+            draggable
+            onDragStart={(e) => {
+              setDragIndex(idx);
+              e.dataTransfer.effectAllowed = "move";
+              e.dataTransfer.setData("text/plain", String(idx));
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              if (dropIndex !== idx) setDropIndex(idx);
+            }}
+            onDragLeave={() => {
+              if (dropIndex === idx) setDropIndex(null);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (dragIndex !== null && dragIndex !== idx) {
+                onMoveSlide(dragIndex, idx);
+              }
+              setDragIndex(null);
+              setDropIndex(null);
+            }}
+            onDragEnd={() => {
+              setDragIndex(null);
+              setDropIndex(null);
+            }}
             className={cn(
-              "group relative shrink-0 rounded-[6px] border p-1.5 transition-colors w-[144px] md:w-full",
+              "group relative shrink-0 rounded-[6px] border p-1.5 transition-colors w-[144px] md:w-full cursor-grab active:cursor-grabbing",
               active
                 ? "border-[var(--accent-primary)] bg-[var(--accent-soft)]"
-                : "border-hairline bg-chrome hover:border-ink/25"
+                : "border-hairline bg-chrome hover:border-ink/25",
+              dragIndex === idx && "opacity-50",
+              isDropTarget && "ring-2 ring-[var(--accent-primary)]"
             )}
           >
             <button

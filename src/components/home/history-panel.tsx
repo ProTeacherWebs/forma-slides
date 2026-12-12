@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ClockCounterClockwise,
-  ArrowUpRight,
   MagnifyingGlass,
   Trash,
 } from "@phosphor-icons/react";
@@ -60,8 +59,10 @@ export function HistoryPanel({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-xs text-muted">{filtered.length} записей</span>
+        <div className="flex items-center gap-2.5">
+          <span className="text-xs text-muted">
+            Записей: <span className="font-mono text-ink">{filtered.length}</span>
+          </span>
           {items.length > 0 &&
             (confirmClear ? (
               <div className="flex items-center gap-1.5 rounded-[6px] border border-hairline bg-surface px-2.5 py-1">
@@ -138,7 +139,7 @@ export function HistoryPanel({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Фильтр по проекту или событию..."
+            placeholder="Поиск по проекту или событию..."
             className="h-8 w-full rounded-[6px] border border-hairline bg-surface pr-3 pl-8 text-xs text-ink placeholder:text-muted focus:border-[var(--accent-primary)] focus:outline-none"
           />
         </div>
@@ -168,8 +169,8 @@ export function HistoryPanel({
                 className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-[4px] border border-hairline bg-recess px-2 py-0.5 font-mono text-[11px] font-medium text-ink">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <span className="rounded-[4px] border border-hairline bg-recess px-2 py-0.5 text-[11px] font-medium text-ink">
                       {ACTION_LABELS[item.action]}
                     </span>
                     {exists ? (
@@ -189,16 +190,15 @@ export function HistoryPanel({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-3">
-                  <span className="font-mono text-xs text-muted">
+                  <span className="text-xs text-muted">
                     {formatRelativeTime(item.createdAt)}
                   </span>
                   {exists ? (
                     <Link
                       href={`/editor/${item.presentationId}`}
-                      className="inline-flex items-center gap-1 rounded-[4px] border border-hairline bg-recess px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:bg-surface whitespace-nowrap"
+                      className="inline-flex items-center rounded-[4px] border border-hairline bg-recess px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:bg-surface whitespace-nowrap"
                     >
-                      <span>Открыть</span>
-                      <ArrowUpRight size={13} weight="bold" />
+                      Открыть
                     </Link>
                   ) : (
                     <span className="rounded-[4px] border border-hairline bg-chrome px-2 py-1 text-[11px] text-muted whitespace-nowrap">

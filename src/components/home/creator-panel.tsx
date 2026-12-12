@@ -1,16 +1,16 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { motion } from "motion/react";
 import {
   Article,
   FileArrowUp,
   PresentationChart,
   Check,
-  ArrowRight,
   SlidersHorizontal,
 } from "@phosphor-icons/react";
-import { ThemeDefinition } from "@/types/presentation";
+import { Slide, ThemeDefinition } from "@/types/presentation";
+import { ScaledSlidePreview } from "@/components/editor/slide-renderer";
 import { cn } from "@/lib/utils";
 
 type SourceTab = "topic" | "text" | "file";
@@ -37,6 +37,88 @@ export function CreatorPanel({ themes, onGenerate }: CreatorPanelProps) {
   const [selectedThemeId, setSelectedThemeId] = useState(themes[0]?.id || "swiss-editorial");
   const [isCreating, setIsCreating] = useState(false);
 
+  const selectedTheme = useMemo(
+    () => themes.find((t) => t.id === selectedThemeId) || themes[0],
+    [themes, selectedThemeId]
+  );
+
+  const derivedTitle = useMemo(() => {
+    if (tab === "topic") {
+      return topic.trim() || "Стратегия развития продукта в 2027 году";
+    }
+    if (tab === "file" && selectedFileName) {
+      return selectedFileName.replace(/\.(docx|pdf|pptx)$/i, "");
+    }
+    if (tab === "text" && sourceText.trim()) {
+      return sourceText.trim().split(/\r?\n/)[0].slice(0, 64);
+    }
+    return "Презентация из вашего материала";
+  }, [tab, topic, selectedFileName, sourceText]);
+
+  const previewSlide: Slide = useMemo(
+    () => ({
+      id: "hero-preview",
+      index: 0,
+      layoutId: "title",
+      elements: [
+        {
+          id: "preview-accent-bar",
+          type: "shape",
+          shapeKind: "rect",
+          x: 110,
+          y: 165,
+          width: 64,
+          height: 5,
+          zIndex: 2,
+          fillColor: selectedTheme.palette.accent,
+        },
+        {
+          id: "preview-title",
+          type: "text",
+          role: "title",
+          content: derivedTitle,
+          x: 110,
+          y: 200,
+          width: 1060,
+          height: 190,
+          zIndex: 2,
+          style: {
+            fontFamily: selectedTheme.typography.displayFontVar,
+            fontSize: derivedTitle.length > 48 ? 46 : 56,
+            fontWeight: 700,
+            fontStyle: "normal",
+            textDecoration: "none",
+            color: selectedTheme.palette.textPrimary,
+            textAlign: "left",
+            lineHeight: 1.12,
+          },
+        },
+        {
+          id: "preview-sub",
+          type: "text",
+          role: "subtitle",
+          content: `${slideCount} слайдов, оформление ${selectedTheme.name}`,
+          x: 110,
+          y: 420,
+          width: 960,
+          height: 70,
+          zIndex: 2,
+          style: {
+            fontFamily: selectedTheme.typography.bodyFontVar,
+            fontSize: 24,
+            fontWeight: 400,
+            fontStyle: "normal",
+            textDecoration: "none",
+            color: selectedTheme.palette.textSecondary,
+            textAlign: "left",
+            lineHeight: 1.45,
+          },
+        },
+      ],
+    }),
+    [derivedTitle, slideCount, selectedTheme]
+  );
+
   const canSubmit =
     tab === "topic"
       ? topic.trim().length > 0
@@ -48,13 +130,6 @@ export function CreatorPanel({ themes, onGenerate }: CreatorPanelProps) {
     e.preventDefault();
     if (!canSubmit || isCreating) return;
     setIsCreating(true);
-
-    const derivedTitle =
-      tab === "topic"
-        ? topic.trim()
-        : tab === "file" && selectedFileName
-          ? selectedFileName.replace(/\.(docx|pdf|pptx)$/i, "")
-          : sourceText.trim().split(/\r?\n/)[0].slice(0, 60) || "Презентация из материала";
 
     const sourceLabel =
       tab === "file"
@@ -72,82 +147,80 @@ export function CreatorPanel({ themes, onGenerate }: CreatorPanelProps) {
         themeId: selectedThemeId,
         sourceLabel,
       });
-    }, 260);
+    }, 220);
   };
 
   return (
     <section
       aria-labelledby="creator-heading"
-      className="rounded-[10px] border border-hairline bg-surface p-5 sm:p-7"
+      className="rounded-[10px] border border-hairline bg-surface p-5 sm:p-8"
     >
-      <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-        <div className="max-w-xl">
-          <h1
-            id="creator-heading"
-            className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl"
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
+        {/* Left: Editorial brief + form */}
+        <form onSubmit={handleSubmit} className="lg:col-span-7 flex flex-col gap-5">
+          <div>
+            <h1
+              id="creator-heading"
+              className="max-w-[20ch] text-[30px] font-semibold leading-[1.08] tracking-[-0.025em] text-ink sm:text-[38px]"
+            >
+              Презентация из темы или готового документа
+            </h1>
+            <p className="mt-3 max-w-[54ch] text-sm leading-relaxed text-muted">
+              Задайте объём от 3 до 30 слайдов и выберите оформление. Каждый слайд редактируется
+              напрямую и выгружается в векторный PDF или редактируемый PowerPoint.
+            </p>
+          </div>
+
+          {/* Source tabs */}
+          <div
+            role="tablist"
+            aria-label="Способ создания"
+            className="inline-flex w-full overflow-x-auto rounded-[6px] border border-hairline bg-recess p-1 sm:w-fit"
           >
-            Создайте презентацию из темы или готового документа
-          </h1>
-          <p className="mt-2 text-sm text-muted">
-            Выберите объём от 3 до 30 слайдов, стиль оформления и источник. Все слайды
-            редактируются напрямую и экспортируются в векторный PDF и PPTX.
-          </p>
-        </div>
+            {[
+              { id: "topic" as const, label: "По теме", icon: PresentationChart },
+              { id: "text" as const, label: "Из текста", icon: Article },
+              { id: "file" as const, label: "Документ", icon: FileArrowUp },
+            ].map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setTab(item.id)}
+                  className={cn(
+                    "relative inline-flex flex-1 items-center justify-center gap-1.5 rounded-[4px] px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap sm:flex-initial cursor-pointer",
+                    active ? "text-ink" : "text-muted hover:text-ink"
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="creator-tab-pill"
+                      transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                      className="absolute inset-0 rounded-[4px] border border-hairline bg-surface"
+                    />
+                  )}
+                  <Icon size={15} weight="regular" className="relative z-10 shrink-0" />
+                  <span className="relative z-10">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
 
-        {/* Source tabs */}
-        <div
-          role="tablist"
-          aria-label="Способ создания"
-          className="inline-flex w-full overflow-x-auto rounded-[6px] border border-hairline bg-recess p-1 sm:w-auto"
-        >
-          {[
-            { id: "topic" as const, label: "По теме", icon: PresentationChart },
-            { id: "text" as const, label: "Из текста", icon: Article },
-            { id: "file" as const, label: "DOCX / PDF / PPTX", icon: FileArrowUp },
-          ].map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setTab(item.id)}
-                className={cn(
-                  "relative inline-flex flex-1 items-center justify-center gap-1.5 rounded-[4px] px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap sm:flex-initial cursor-pointer",
-                  active ? "text-ink" : "text-muted hover:text-ink"
-                )}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="creator-tab-pill"
-                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                    className="absolute inset-0 rounded-[4px] bg-surface border border-hairline"
-                  />
-                )}
-                <Icon size={15} weight="regular" className="relative z-10 shrink-0" />
-                <span className="relative z-10">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <form onSubmit={handleSubmit} className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left column: Input */}
-        <div className="lg:col-span-7 flex flex-col gap-4">
           {tab === "topic" && (
             <div>
               <label htmlFor="topic-input" className="block text-xs font-medium text-muted">
-                Тема или сценарий презентации
+                О чём будет презентация
               </label>
               <textarea
                 id="topic-input"
-                rows={4}
+                rows={3}
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
-                placeholder="Например: Стратегия выхода B2B-сервиса на рынок логистики в 2027 году, целевые сегменты и финансовый план"
+                placeholder="Например: Стратегия запуска нового логистического сервиса в 2027 году, сегменты клиентов и прогноз выручки"
                 className="mt-2 w-full resize-none rounded-[6px] border border-hairline bg-recess px-3.5 py-3 text-sm text-ink placeholder:text-muted focus:border-[var(--accent-primary)] focus:bg-surface focus:outline-none"
               />
             </div>
@@ -156,14 +229,14 @@ export function CreatorPanel({ themes, onGenerate }: CreatorPanelProps) {
           {tab === "text" && (
             <div>
               <label htmlFor="source-text" className="block text-xs font-medium text-muted">
-                Исходный текст или заметки
+                Исходный текст или тезисы
               </label>
               <textarea
                 id="source-text"
-                rows={5}
+                rows={4}
                 value={sourceText}
                 onChange={(e) => setSourceText(e.target.value)}
-                placeholder="Вставьте статью, тезисы выступления или структуру отчёта..."
+                placeholder="Вставьте статью, заметки выступления или разделы отчёта..."
                 className="mt-2 w-full resize-y rounded-[6px] border border-hairline bg-recess px-3.5 py-3 text-sm text-ink placeholder:text-muted focus:border-[var(--accent-primary)] focus:bg-surface focus:outline-none"
               />
             </div>
@@ -172,15 +245,15 @@ export function CreatorPanel({ themes, onGenerate }: CreatorPanelProps) {
           {tab === "file" && (
             <div>
               <span className="block text-xs font-medium text-muted">
-                Импорт файла (.docx, .pdf, .pptx)
+                Файл DOCX, PDF или PPTX
               </span>
-              <label className="mt-2 flex cursor-pointer flex-col items-center justify-center rounded-[6px] border border-dashed border-hairline bg-recess px-4 py-7 text-center transition-colors hover:border-[var(--accent-primary)] hover:bg-surface">
-                <FileArrowUp size={28} weight="duotone" className="text-muted" />
+              <label className="mt-2 flex cursor-pointer flex-col items-center justify-center rounded-[6px] border border-dashed border-hairline bg-recess px-4 py-6 text-center transition-colors hover:border-[var(--accent-primary)] hover:bg-surface">
+                <FileArrowUp size={26} weight="duotone" className="text-muted" />
                 <span className="mt-2 text-sm font-medium text-ink">
-                  {selectedFileName || "Выберите файл с компьютера или перетащите сюда"}
+                  {selectedFileName || "Выберите файл или перетащите его сюда"}
                 </span>
                 <span className="mt-1 text-xs text-muted">
-                  Поддерживаются DOCX, PDF и PPTX (с сохранением исходной вёрстки)
+                  Для презентаций PPTX сохраняются исходные блоки, шрифты и расположение
                 </span>
                 <input
                   type="file"
@@ -199,19 +272,19 @@ export function CreatorPanel({ themes, onGenerate }: CreatorPanelProps) {
             <div className="flex flex-col gap-2.5 rounded-[6px] border border-hairline bg-recess p-3.5">
               <div className="flex items-center gap-2 text-xs font-medium text-ink">
                 <SlidersHorizontal size={14} weight="regular" />
-                <span>Режим обработки материала</span>
+                <span>Обработка исходного материала</span>
               </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {[
                   {
                     id: "rework" as const,
                     title: "Переработать с AI",
-                    desc: "Сжать в тезисы, выделить цифры и диаграммы",
+                    desc: "Выделить тезисы, цифры и диаграммы",
                   },
                   {
                     id: "preserve" as const,
                     title: "Сохранить формулировки",
-                    desc: "Распределить авторский текст без переписывания",
+                    desc: "Разбить текст по слайдам без переписывания",
                   },
                 ].map((opt) => (
                   <button
@@ -239,58 +312,90 @@ export function CreatorPanel({ themes, onGenerate }: CreatorPanelProps) {
                     onChange={(e) => setPreservePptxLayout(e.target.checked)}
                     className="h-4 w-4 rounded border-hairline accent-[var(--accent-primary)]"
                   />
-                  <span>Для PPTX: сохранить исходный дизайн и координаты элементов</span>
+                  <span>Для PPTX: перенести исходный дизайн и координаты элементов</span>
                 </label>
               )}
             </div>
           )}
-        </div>
 
-        {/* Right column: Slide count + Theme picker + Action */}
-        <div className="lg:col-span-5 flex flex-col justify-between gap-4 rounded-[8px] border border-hairline bg-recess/60 p-4">
-          <div>
-            <div className="flex items-center justify-between">
-              <label htmlFor="slide-count-range" className="text-xs font-medium text-muted">
-                Количество слайдов
-              </label>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="number"
-                  min={3}
-                  max={30}
-                  value={slideCount}
-                  onChange={(e) => {
-                    const n = Number(e.target.value);
-                    if (!Number.isNaN(n)) {
-                      setSlideCount(Math.min(30, Math.max(3, n)));
-                    }
-                  }}
-                  aria-label="Точное число слайдов"
-                  className="w-14 rounded-[4px] border border-hairline bg-surface px-2 py-0.5 text-center font-mono text-xs font-medium text-ink focus:border-[var(--accent-primary)] focus:outline-none"
-                />
-                <span className="text-xs text-muted">шт.</span>
+          {/* Controls row: Slide count + Themes */}
+          <div className="grid grid-cols-1 gap-4 pt-1 sm:grid-cols-12 sm:items-end">
+            <div className="sm:col-span-5">
+              <div className="flex items-center justify-between">
+                <label htmlFor="slide-count-range" className="text-xs font-medium text-muted">
+                  Объём презентации
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={3}
+                    max={30}
+                    value={slideCount}
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      if (!Number.isNaN(n)) {
+                        setSlideCount(Math.min(30, Math.max(3, n)));
+                      }
+                    }}
+                    aria-label="Точное число слайдов"
+                    className="w-12 rounded-[4px] border border-hairline bg-recess px-1.5 py-0.5 text-center font-mono text-xs font-medium text-ink focus:border-[var(--accent-primary)] focus:bg-surface focus:outline-none"
+                  />
+                  <span className="text-xs text-muted">сл.</span>
+                </div>
+              </div>
+              <input
+                id="slide-count-range"
+                type="range"
+                min={3}
+                max={30}
+                value={slideCount}
+                onChange={(e) => setSlideCount(Number(e.target.value))}
+                className="forma-slider mt-3 w-full"
+              />
+              <div className="mt-1 flex justify-between font-mono text-[10px] text-muted">
+                <span>3</span>
+                <span>15</span>
+                <span>30</span>
               </div>
             </div>
-            <input
-              id="slide-count-range"
-              type="range"
-              min={3}
-              max={30}
-              value={slideCount}
-              onChange={(e) => setSlideCount(Number(e.target.value))}
-              className="forma-slider mt-3 w-full"
-            />
-            <div className="mt-1 flex justify-between font-mono text-[10px] text-muted">
-              <span>3</span>
-              <span>10</span>
-              <span>20</span>
-              <span>30</span>
+
+            <div className="sm:col-span-7 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+              <motion.button
+                type="submit"
+                whileTap={{ scale: 0.98 }}
+                disabled={!canSubmit || isCreating}
+                className={cn(
+                  "inline-flex h-11 w-full items-center justify-center rounded-[6px] px-5 text-sm font-medium text-white transition-colors whitespace-nowrap sm:w-auto",
+                  canSubmit && !isCreating
+                    ? "bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] cursor-pointer"
+                    : "bg-[var(--accent-primary)]/45 cursor-not-allowed"
+                )}
+              >
+                {isCreating ? "Создаём..." : "Создать презентацию"}
+              </motion.button>
             </div>
           </div>
+        </form>
 
-          <div>
+        {/* Right: Single bold focal point — live interactive 16:9 slide stage */}
+        <div className="lg:col-span-5 flex flex-col gap-3 rounded-[8px] border border-hairline bg-chrome p-4">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-medium text-ink">Предпросмотр титульного слайда</span>
+            <span className="text-muted">
+              {selectedTheme.typography.displayFontName} и {selectedTheme.typography.bodyFontName}
+            </span>
+          </div>
+
+          <div
+            className="overflow-hidden rounded-[6px] border border-hairline bg-surface"
+            style={{ boxShadow: "var(--shadow-floating)" }}
+          >
+            <ScaledSlidePreview slide={previewSlide} theme={selectedTheme} />
+          </div>
+
+          <div className="pt-1">
             <span className="block text-xs font-medium text-muted">Стиль оформления</span>
-            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-2">
               {themes.slice(0, 6).map((t) => {
                 const active = selectedThemeId === t.id;
                 return (
@@ -302,49 +407,38 @@ export function CreatorPanel({ themes, onGenerate }: CreatorPanelProps) {
                       "flex items-center justify-between rounded-[6px] border px-2.5 py-2 text-left transition-colors cursor-pointer",
                       active
                         ? "border-[var(--accent-primary)] bg-surface"
-                        : "border-hairline bg-surface/70 hover:bg-surface"
+                        : "border-hairline bg-surface/65 hover:bg-surface"
                     )}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex min-w-0 items-center gap-2">
                       <span
-                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border"
+                        className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border"
                         style={{
                           backgroundColor: t.palette.background,
                           borderColor: t.palette.border,
                         }}
                       >
                         <span
-                          className="h-2 w-2 rounded-full"
+                          className="h-1.5 w-1.5 rounded-full"
                           style={{ backgroundColor: t.palette.accent }}
                         />
                       </span>
                       <span className="truncate text-xs font-medium text-ink">{t.name}</span>
                     </div>
                     {active && (
-                      <Check size={14} weight="bold" className="shrink-0 text-[var(--accent-primary)]" />
+                      <Check
+                        size={13}
+                        weight="bold"
+                        className="shrink-0 text-[var(--accent-primary)]"
+                      />
                     )}
                   </button>
                 );
               })}
             </div>
           </div>
-
-          <motion.button
-            type="submit"
-            whileTap={{ scale: 0.98 }}
-            disabled={!canSubmit || isCreating}
-            className={cn(
-              "inline-flex h-11 w-full items-center justify-center gap-2 rounded-[6px] px-4 text-sm font-medium text-white transition-colors whitespace-nowrap",
-              canSubmit && !isCreating
-                ? "bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] cursor-pointer"
-                : "bg-[var(--accent-primary)]/45 cursor-not-allowed"
-            )}
-          >
-            <span>{isCreating ? "Подготовка презентации..." : "Сгенерировать презентацию"}</span>
-            <ArrowRight size={16} weight="bold" />
-          </motion.button>
         </div>
-      </form>
+      </div>
     </section>
   );
 }

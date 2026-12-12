@@ -60,10 +60,13 @@ export function AiDiffPreviewModal({
             <h2 id="ai-diff-title" className="text-base font-semibold text-ink">
               Предпросмотр изменений «До и После»
             </h2>
-            <p className="mt-1 text-xs text-muted">
-              Команда: «{instruction}» · Область: {scopeLabel} ({affectedCount} сл.) · Модель:{" "}
-              <span className="font-mono">{providerLabel}</span>
-            </p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+              <span>Команда: «{instruction}»</span>
+              <span>
+                Область: {scopeLabel} (<span className="font-mono">{affectedCount}</span> сл.)
+              </span>
+              <span>Модель: {providerLabel}</span>
+            </div>
           </div>
           <button
             type="button"
@@ -79,11 +82,11 @@ export function AiDiffPreviewModal({
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="rounded-[8px] border border-hairline bg-recess p-3">
               <div className="mb-2 flex items-center justify-between">
-                <span className="rounded-[4px] bg-[var(--status-danger)]/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--status-danger)]">
-                  ДО
+                <span className="rounded-[4px] bg-[var(--status-danger)]/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--status-danger)]">
+                  До
                 </span>
-                <span className="font-mono text-[11px] text-muted">
-                  Слайд {beforeSlide.index + 1}
+                <span className="text-[11px] text-muted">
+                  Слайд <span className="font-mono">{beforeSlide.index + 1}</span>
                 </span>
               </div>
               <div className="overflow-hidden rounded-[6px] border border-hairline bg-surface">
@@ -93,11 +96,11 @@ export function AiDiffPreviewModal({
 
             <div className="rounded-[8px] border border-[var(--status-success)]/40 bg-recess p-3">
               <div className="mb-2 flex items-center justify-between">
-                <span className="rounded-[4px] bg-[var(--status-success)]/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--status-success)]">
-                  ПОСЛЕ
+                <span className="rounded-[4px] bg-[var(--status-success)]/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--status-success)]">
+                  После
                 </span>
-                <span className="font-mono text-[11px] text-muted">
-                  Слайд {afterSlide.index + 1}
+                <span className="text-[11px] text-muted">
+                  Слайд <span className="font-mono">{afterSlide.index + 1}</span>
                 </span>
               </div>
               <div className="overflow-hidden rounded-[6px] border border-hairline bg-surface">

@@ -274,7 +274,7 @@ export const MOCK_PRESENTATIONS: Presentation[] = [
             id: "s3-chart",
             type: "chart",
             chartKind: "bar",
-            title: "Создано колод (тыс.)",
+            title: "Создано презентаций (тыс.)",
             categories: ["Апр", "Май", "Июн", "Июл", "Авг", "Сен"],
             series: [
               { name: "По теме", values: [14, 19, 24, 31, 39, 48] },
@@ -746,7 +746,7 @@ export function buildGeneratedMockDeck(params: {
             id: generateId("el"),
             type: "text",
             role: "subtitle",
-            content: `Структура из ${slideCount} слайдов · стиль ${theme.name}`,
+            content: `${slideCount} слайдов, оформление ${theme.name}`,
             x: 220,
             y: 380,
             width: 840,

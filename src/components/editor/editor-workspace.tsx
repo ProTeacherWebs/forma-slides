@@ -5,11 +5,16 @@ import Link from "next/link";
 import { MagnifyingGlassMinus, MagnifyingGlassPlus } from "@phosphor-icons/react";
 import { useWorkspaceStore } from "@/store/workspace-store";
 import { BUILTIN_THEMES, resolveTheme } from "@/lib/themes/builtin-themes";
+import {
+  analyzeSlideOverflow,
+  ElementOverflowReport,
+} from "@/lib/layout/overflow-engine";
 import { ProjectVersion, Slide, TextElement } from "@/types/presentation";
 import { TopToolbar } from "@/components/editor/top-toolbar";
 import { SlideRail } from "@/components/editor/slide-rail";
 import { SlideRenderer } from "@/components/editor/slide-renderer";
 import { FloatingTextToolbar } from "@/components/editor/floating-text-toolbar";
+import { FloatingElementToolbar } from "@/components/editor/floating-element-toolbar";
 import { AiScope, InspectorPanel } from "@/components/editor/inspector-panel";
 import { AiDiffPreviewModal } from "@/components/editor/ai-diff-preview-modal";
 import { VersionPreviewModal } from "@/components/editor/version-preview-modal";
@@ -31,12 +36,19 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
   const applySlideLayout = useWorkspaceStore((s) => s.applySlideLayout);
   const updateElementStyle = useWorkspaceStore((s) => s.updateElementStyle);
   const updateTextContent = useWorkspaceStore((s) => s.updateTextContent);
+  const updateElementBounds = useWorkspaceStore((s) => s.updateElementBounds);
   const addSlide = useWorkspaceStore((s) => s.addSlide);
   const duplicateSlide = useWorkspaceStore((s) => s.duplicateSlide);
   const deleteSlide = useWorkspaceStore((s) => s.deleteSlide);
   const moveSlide = useWorkspaceStore((s) => s.moveSlide);
   const addElement = useWorkspaceStore((s) => s.addElement);
+  const duplicateElement = useWorkspaceStore((s) => s.duplicateElement);
+  const bringElementForward = useWorkspaceStore((s) => s.bringElementForward);
+  const sendElementBackward = useWorkspaceStore((s) => s.sendElementBackward);
   const deleteElement = useWorkspaceStore((s) => s.deleteElement);
+  const splitTextOverflowToNextSlide = useWorkspaceStore(
+    (s) => s.splitTextOverflowToNextSlide
+  );
   const addCustomTheme = useWorkspaceStore((s) => s.addCustomTheme);
   const deleteCustomTheme = useWorkspaceStore((s) => s.deleteCustomTheme);
   const saveManualVersion = useWorkspaceStore((s) => s.saveManualVersion);
@@ -60,6 +72,7 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
   const [zoomOffset, setZoomOffset] = useState(1);
   const [baseScale, setBaseScale] = useState(0.65);
   const [notice, setNotice] = useState<string | null>(null);
+  const [overflowMap, setOverflowMap] = useState<Record<string, ElementOverflowReport>>({});
 
   const [diffDraft, setDiffDraft] = useState<{
     instruction: string;
@@ -70,6 +83,11 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
   } | null>(null);
 
   const stageRef = useRef<HTMLDivElement>(null);
+
+  const activeSlide =
+    deck?.slides.find((s) => s.id === activeSlideId) || deck?.slides[0] || null;
+  const activeElement =
+    activeSlide?.elements.find((e) => e.id === selectedElementId) || null;
 
   useEffect(() => {
     if (deck && (!activeSlideId || !deck.slides.some((s) => s.id === activeSlideId))) {
@@ -90,6 +108,18 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
     observer.observe(el);
     return () => observer.disconnect();
   }, [hydrated, deck?.id]);
+
+  // Analyze text overflow whenever active slide or theme changes
+  useEffect(() => {
+    if (!activeSlide) {
+      setOverflowMap({});
+      return;
+    }
+    const raf = requestAnimationFrame(() => {
+      setOverflowMap(analyzeSlideOverflow(activeSlide));
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [activeSlide, deck?.themeId]);
 
   useEffect(() => {
     if (!notice) return;
@@ -122,22 +152,91 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
       if (isTextInput) return;
 
       const isMod = e.ctrlKey || e.metaKey;
-      if (!isMod) return;
 
-      if (e.key.toLowerCase() === "z" && !e.shiftKey) {
+      if (isMod && e.key.toLowerCase() === "z" && !e.shiftKey) {
         e.preventDefault();
         handleUndo();
-      } else if (
-        e.key.toLowerCase() === "y" ||
-        (e.key.toLowerCase() === "z" && e.shiftKey)
+        return;
+      }
+      if (
+        isMod &&
+        (e.key.toLowerCase() === "y" ||
+          (e.key.toLowerCase() === "z" && e.shiftKey))
       ) {
         e.preventDefault();
         handleRedo();
+        return;
+      }
+
+      if (!deck || !activeSlide || !activeElement) return;
+
+      if (isMod && e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        const cloned = duplicateElement(deck.id, activeSlide.id, activeElement.id);
+        if (cloned) setSelectedElementId(cloned.id);
+        return;
+      }
+
+      if (e.key === "Delete" || e.key === "Backspace") {
+        e.preventDefault();
+        deleteElement(deck.id, activeSlide.id, activeElement.id);
+        setSelectedElementId(null);
+        return;
+      }
+
+      if (e.key === "Escape") {
+        setSelectedElementId(null);
+        setEditingElementId(null);
+        return;
+      }
+
+      const step = e.shiftKey ? 16 : 4;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        updateElementBounds(deck.id, activeSlide.id, activeElement.id, {
+          x: activeElement.x - step,
+          y: activeElement.y,
+          width: activeElement.width,
+          height: activeElement.height,
+        });
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        updateElementBounds(deck.id, activeSlide.id, activeElement.id, {
+          x: activeElement.x + step,
+          y: activeElement.y,
+          width: activeElement.width,
+          height: activeElement.height,
+        });
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        updateElementBounds(deck.id, activeSlide.id, activeElement.id, {
+          x: activeElement.x,
+          y: activeElement.y - step,
+          width: activeElement.width,
+          height: activeElement.height,
+        });
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        updateElementBounds(deck.id, activeSlide.id, activeElement.id, {
+          x: activeElement.x,
+          y: activeElement.y + step,
+          width: activeElement.width,
+          height: activeElement.height,
+        });
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleUndo, handleRedo]);
+  }, [
+    handleUndo,
+    handleRedo,
+    deck,
+    activeSlide,
+    activeElement,
+    duplicateElement,
+    deleteElement,
+    updateElementBounds,
+  ]);
 
   if (!hydrated) {
     return (
@@ -164,7 +263,7 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
     );
   }
 
-  if (!deck) {
+  if (!deck || !activeSlide) {
     return (
       <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-chrome p-6 text-center">
         <h1 className="text-lg font-semibold text-ink">Презентация не найдена</h1>
@@ -183,11 +282,10 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
 
   const allThemes = [...customThemes, ...BUILTIN_THEMES];
   const theme = resolveTheme(deck.themeId, customThemes);
-  const activeSlide = deck.slides.find((s) => s.id === activeSlideId) || deck.slides[0];
-  const activeElement = activeSlide.elements.find((e) => e.id === selectedElementId) || null;
   const selectedText = activeElement?.type === "text" ? (activeElement as TextElement) : null;
   const deckVersions = allVersions.filter((v) => v.presentationId === deck.id);
   const effectiveScale = Math.max(0.2, baseScale * zoomOffset);
+  const overflowCount = Object.keys(overflowMap).length;
 
   const handlePreviewAiEdit = (scope: AiScope, instruction: string) => {
     const targetIdx = activeSlide.index;
@@ -248,13 +346,16 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
         onChangeModel={setModelPreference}
         onAddElement={(type) => {
           const created = addElement(deck.id, activeSlide.id, type);
-          if (created) setSelectedElementId(created.id);
+          if (created) {
+            setSelectedElementId(created.id);
+            setEditingElementId(created.type === "text" ? created.id : null);
+          }
         }}
         onPresent={() => setPresentOpen(true)}
         onToggleInspector={() => setInspectorOpen((v) => !v)}
         onNotifyExportNotice={(fmt) =>
           setNotice(
-            `Экспорт в ${fmt} готов к подключению серверного генератора на Шаге 9 (без растровых скриншотов).`
+            `Экспорт в ${fmt} находится в разработке и станет доступен после подключения серверного модуля.`
           )
         }
       />
@@ -284,16 +385,19 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
         {/* Center canvas */}
         <main
           ref={stageRef}
-          onClick={() => {
-            setSelectedElementId(null);
-            setEditingElementId(null);
+          onPointerDown={(e) => {
+            if (e.target === e.currentTarget) {
+              setSelectedElementId(null);
+              setEditingElementId(null);
+            }
           }}
           className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-auto bg-recess p-4"
         >
-          {selectedText && (
+          {selectedText ? (
             <div className="mb-3 z-20 max-w-full">
               <FloatingTextToolbar
                 element={selectedText}
+                theme={theme}
                 onBeforeContinuousChange={() =>
                   captureHistoryCheckpoint(deck.id, "Размер шрифта")
                 }
@@ -306,16 +410,47 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
                     recordHistory
                   )
                 }
+                onDuplicate={() => {
+                  const cloned = duplicateElement(deck.id, activeSlide.id, selectedText.id);
+                  if (cloned) setSelectedElementId(cloned.id);
+                }}
+                onBringForward={() =>
+                  bringElementForward(deck.id, activeSlide.id, selectedText.id)
+                }
+                onSendBackward={() =>
+                  sendElementBackward(deck.id, activeSlide.id, selectedText.id)
+                }
                 onDelete={() => {
                   deleteElement(deck.id, activeSlide.id, selectedText.id);
+                  setSelectedElementId(null);
+                  setEditingElementId(null);
+                }}
+              />
+            </div>
+          ) : activeElement ? (
+            <div className="mb-3 z-20 max-w-full">
+              <FloatingElementToolbar
+                element={activeElement}
+                onDuplicate={() => {
+                  const cloned = duplicateElement(deck.id, activeSlide.id, activeElement.id);
+                  if (cloned) setSelectedElementId(cloned.id);
+                }}
+                onBringForward={() =>
+                  bringElementForward(deck.id, activeSlide.id, activeElement.id)
+                }
+                onSendBackward={() =>
+                  sendElementBackward(deck.id, activeSlide.id, activeElement.id)
+                }
+                onDelete={() => {
+                  deleteElement(deck.id, activeSlide.id, activeElement.id);
                   setSelectedElementId(null);
                 }}
               />
             </div>
-          )}
+          ) : null}
 
           <div
-            className="overflow-hidden rounded-[8px] border border-hairline bg-surface"
+            className="overflow-visible rounded-[8px] border border-hairline bg-surface"
             style={{
               width: 1280 * effectiveScale,
               height: 720 * effectiveScale,
@@ -333,9 +468,11 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
               <SlideRenderer
                 slide={activeSlide}
                 theme={theme}
+                scale={effectiveScale}
                 interactive
                 selectedElementId={selectedElementId}
                 editingElementId={editingElementId}
+                overflowMap={overflowMap}
                 onSelectElement={(id) => {
                   setSelectedElementId(id);
                   if (id !== editingElementId) setEditingElementId(null);
@@ -343,12 +480,40 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
                 onStartEditText={(id) => setEditingElementId(id)}
                 onChangeText={(id, val) => updateTextContent(deck.id, activeSlide.id, id, val)}
                 onStopEditText={() => setEditingElementId(null)}
+                onCommitBounds={(elId, bounds) =>
+                  updateElementBounds(deck.id, activeSlide.id, elId, bounds)
+                }
+                onAutoFitOverflow={(elId, fitFontSize) => {
+                  updateElementStyle(deck.id, activeSlide.id, elId, {
+                    fontSize: fitFontSize,
+                  });
+                  setNotice(`Размер шрифта адаптирован до ${fitFontSize}px.`);
+                }}
+                onApplySuggestedLayout={(layoutId) => {
+                  applySlideLayout(deck.id, activeSlide.id, layoutId);
+                  setSelectedElementId(null);
+                  setNotice("Применена более вместительная композиция макета.");
+                }}
+                onSplitOverflow={(elId, keptText, overflowText) => {
+                  const created = splitTextOverflowToNextSlide(
+                    deck.id,
+                    activeSlide.id,
+                    elId,
+                    keptText,
+                    overflowText
+                  );
+                  if (created) {
+                    setActiveSlideId(created.id);
+                    setSelectedElementId(null);
+                    setNotice("Избыток текста перенесён на следующий слайд.");
+                  }
+                }}
               />
             </div>
           </div>
 
           {/* Bottom status bar */}
-          <div className="mt-3 flex items-center gap-3 rounded-[6px] border border-hairline bg-surface px-3 py-1 text-xs text-muted">
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-3 rounded-[6px] border border-hairline bg-surface px-3 py-1 text-xs text-muted">
             <span className="font-mono">
               Слайд {activeSlide.index + 1} / {deck.slides.length}
             </span>
@@ -380,9 +545,15 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
                 <MagnifyingGlassPlus size={13} />
               </button>
             </div>
-            <span className="hidden sm:inline text-[11px]">
-              · Двойной клик по тексту для редактирования
-            </span>
+            {overflowCount > 0 ? (
+              <span className="border-l border-hairline pl-3 font-medium text-[var(--status-warning)]">
+                Переполнение: <span className="font-mono">{overflowCount}</span> блок(а)
+              </span>
+            ) : (
+              <span className="hidden border-l border-hairline pl-3 text-[11px] sm:inline">
+                Клик по тексту редактирует, потяните — перемещение
+              </span>
+            )}
           </div>
 
           {notice && (
@@ -442,8 +613,8 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
             : modelPreference === "groq"
               ? "Groq GPT"
               : diffDraft?.scope === "deck"
-                ? "Auto → Gemini Hydrogen"
-                : "Auto → Groq GPT"
+                ? "Авто (Gemini Hydrogen)"
+                : "Авто (Groq GPT)"
         }
         beforeSlide={diffDraft?.beforeSlide || activeSlide}
         afterSlide={diffDraft?.afterSlide || activeSlide}

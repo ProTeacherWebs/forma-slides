@@ -321,14 +321,14 @@ export function InspectorPanel({
             <div>
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-semibold text-ink">AI-редактор</h3>
-                <span className="font-mono text-[10px] text-muted">
+                <span className="text-[11px] font-medium text-muted">
                   {modelPreference === "gemini"
                     ? "Gemini"
                     : modelPreference === "groq"
                       ? "Groq GPT"
                       : effectiveScope === "deck"
-                        ? "Auto: Gemini"
-                        : "Auto: Groq"}
+                        ? "Авто: Gemini"
+                        : "Авто: Groq"}
                 </span>
               </div>
               <p className="mt-1 text-[11px] text-muted">
@@ -339,7 +339,7 @@ export function InspectorPanel({
                 {[
                   { id: "block" as const, label: "Блок", disabled: !hasSelectedElement },
                   { id: "slide" as const, label: "Слайд", disabled: false },
-                  { id: "deck" as const, label: "Вся колода", disabled: false },
+                  { id: "deck" as const, label: "Вся презентация", disabled: false },
                 ].map((opt) => (
                   <button
                     key={opt.id}
@@ -454,8 +454,11 @@ export function InspectorPanel({
                       </button>
                     </div>
                     <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted">
-                      <span>
-                        {ver.slidesCount} сл. · {formatRelativeTime(ver.createdAt)}
+                      <span className="flex items-center gap-2.5">
+                        <span>
+                          <span className="font-mono">{ver.slidesCount}</span> сл.
+                        </span>
+                        <span>{formatRelativeTime(ver.createdAt)}</span>
                       </span>
                       <div className="flex items-center gap-2">
                         <button

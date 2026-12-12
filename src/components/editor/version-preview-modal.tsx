@@ -45,10 +45,13 @@ export function VersionPreviewModal({
             <h2 id="version-preview-title" className="text-base font-semibold text-ink">
               {version.label}
             </h2>
-            <p className="mt-1 text-xs text-muted">
-              {version.slidesCount} слайдов · стиль {theme.name} · сохранено{" "}
-              {formatRelativeTime(version.createdAt)}
-            </p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+              <span>
+                <span className="font-mono">{version.slidesCount}</span> слайдов
+              </span>
+              <span>Стиль: {theme.name}</span>
+              <span>Сохранено {formatRelativeTime(version.createdAt)}</span>
+            </div>
           </div>
           <button
             type="button"

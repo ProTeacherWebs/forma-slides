@@ -2,7 +2,6 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { motion } from "motion/react";
 import {
   Copy,
   MagnifyingGlass,
@@ -67,14 +66,14 @@ export function ProjectGrid({
   }, [presentations, query, themeFilter, projectSort]);
 
   return (
-    <section aria-labelledby="projects-heading" className="mt-8">
+    <section aria-labelledby="projects-heading" className="mt-10">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-baseline gap-3">
+        <div className="flex items-baseline gap-2.5">
           <h2 id="projects-heading" className="text-lg font-semibold text-ink">
-            Ваши презентации
+            Сохранённые презентации
           </h2>
           <span className="font-mono text-xs text-muted">
-            {hydrated ? presentations.length : "…"}
+            {hydrated ? presentations.length : "—"}
           </span>
         </div>
 
@@ -89,7 +88,7 @@ export function ProjectGrid({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Поиск по названию..."
+              placeholder="Найти по названию..."
               className="h-9 w-full rounded-[6px] border border-hairline bg-surface pr-3 pl-9 text-sm text-ink placeholder:text-muted focus:border-[var(--accent-primary)] focus:outline-none"
             />
           </div>
@@ -109,7 +108,7 @@ export function ProjectGrid({
           </select>
 
           <div className="inline-flex h-9 items-center gap-1.5 rounded-[6px] border border-hairline bg-surface px-2.5">
-            <SortAscending size={14} className="text-muted shrink-0" />
+            <SortAscending size={14} className="shrink-0 text-muted" />
             <select
               aria-label="Сортировка проектов"
               value={projectSort}
@@ -125,17 +124,12 @@ export function ProjectGrid({
       </div>
 
       {!hydrated ? (
-        <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-5 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {[0, 1, 2].map((i) => (
-            <div
-              key={i}
-              className="overflow-hidden rounded-[10px] border border-hairline bg-surface"
-            >
-              <div className="aspect-video w-full animate-pulse bg-recess" />
-              <div className="space-y-2.5 p-4">
-                <div className="h-4 w-2/3 animate-pulse rounded bg-recess" />
-                <div className="h-3 w-1/2 animate-pulse rounded bg-recess" />
-              </div>
+            <div key={i} className="space-y-2.5">
+              <div className="aspect-video w-full animate-pulse rounded-[8px] border border-hairline bg-surface" />
+              <div className="h-4 w-2/3 animate-pulse rounded bg-recess" />
+              <div className="h-3 w-1/3 animate-pulse rounded bg-recess" />
             </div>
           ))}
         </div>
@@ -144,17 +138,17 @@ export function ProjectGrid({
           <FolderOpen size={32} weight="duotone" className="text-muted" />
           <p className="mt-3 text-sm font-medium text-ink">
             {query.trim() || themeFilter !== "all"
-              ? "По заданным фильтрам проекты не найдены"
-              : "У вас пока нет сохранённых презентаций"}
+              ? "По заданным условиям презентации не найдены"
+              : "У вас пока нет презентаций"}
           </p>
           <p className="mt-1 text-xs text-muted">
             {query.trim() || themeFilter !== "all"
-              ? "Сбросьте поиск или выберите другой стиль."
-              : "Введите тему в форме выше или создайте пустой проект."}
+              ? "Очистите поиск или выберите другой стиль оформления."
+              : "Опишите тему выше или нажмите «Чистый слайд» в верхнем меню."}
           </p>
         </div>
       ) : (
-        <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-5 grid grid-cols-1 gap-x-6 gap-y-7 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((deck) => {
             const theme = resolveTheme(deck.themeId, customThemes);
             const firstSlide = deck.slides[0];
@@ -162,23 +156,16 @@ export function ProjectGrid({
             const isDeleting = confirmDeleteId === deck.id;
 
             return (
-              <motion.article
-                key={deck.id}
-                layout
-                className="group flex flex-col overflow-hidden rounded-[10px] border border-hairline bg-surface transition-colors hover:border-[var(--accent-primary)]/50"
-              >
+              <article key={deck.id} className="group flex flex-col">
                 <Link
                   href={`/editor/${deck.id}`}
-                  className="relative block border-b border-hairline bg-recess focus:outline-none"
+                  className="relative block overflow-hidden rounded-[8px] border border-hairline bg-surface transition-colors group-hover:border-[var(--accent-primary)]/60"
                 >
                   {firstSlide && <ScaledSlidePreview slide={firstSlide} theme={theme} />}
-                  <span className="absolute right-2.5 bottom-2.5 rounded-[4px] border border-hairline bg-surface/95 px-2 py-0.5 font-mono text-[11px] font-medium text-ink">
-                    {deck.slides.length} сл.
-                  </span>
                 </Link>
 
-                <div className="flex flex-1 flex-col justify-between p-4">
-                  <div>
+                <div className="mt-2.5 flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
                     {isRenaming ? (
                       <div className="flex items-center gap-1.5">
                         <input
@@ -194,7 +181,7 @@ export function ProjectGrid({
                             }
                           }}
                           autoFocus
-                          className="h-8 flex-1 rounded-[4px] border border-[var(--accent-primary)] bg-recess px-2 text-sm font-medium text-ink focus:outline-none"
+                          className="h-8 flex-1 rounded-[4px] border border-[var(--accent-primary)] bg-surface px-2 text-sm font-medium text-ink focus:outline-none"
                         />
                         <button
                           type="button"
@@ -211,7 +198,7 @@ export function ProjectGrid({
                           type="button"
                           aria-label="Отменить переименование"
                           onClick={() => setEditingId(null)}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-hairline bg-recess text-muted cursor-pointer"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-hairline bg-surface text-muted cursor-pointer"
                         >
                           <X size={14} weight="bold" />
                         </button>
@@ -225,84 +212,74 @@ export function ProjectGrid({
                       </Link>
                     )}
 
-                    <div className="mt-1.5 flex items-center gap-2 text-xs text-muted">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted">
                       <span>{theme.name}</span>
-                      <span>·</span>
+                      <span>
+                        <span className="font-mono">{deck.slides.length}</span> сл.
+                      </span>
                       <span>{formatRelativeTime(deck.updatedAt)}</span>
                     </div>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between border-t border-hairline pt-3">
-                    {isDeleting ? (
-                      <div className="flex w-full items-center justify-between gap-2">
-                        <span className="text-xs font-medium text-[var(--status-danger)]">
-                          Удалить проект?
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onDelete(deck.id);
-                              setConfirmDeleteId(null);
-                            }}
-                            className="rounded-[4px] bg-[var(--status-danger)] px-2.5 py-1 text-xs font-medium text-white cursor-pointer"
-                          >
-                            Да
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="rounded-[4px] border border-hairline bg-recess px-2.5 py-1 text-xs font-medium text-ink cursor-pointer"
-                          >
-                            Нет
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <Link
-                          href={`/editor/${deck.id}`}
-                          className="text-xs font-medium text-[var(--accent-primary)] hover:underline whitespace-nowrap"
-                        >
-                          Открыть в редакторе
-                        </Link>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            title="Переименовать"
-                            aria-label="Переименовать"
-                            onClick={() => {
-                              setEditingId(deck.id);
-                              setDraftTitle(deck.title);
-                            }}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] text-muted transition-colors hover:bg-recess hover:text-ink cursor-pointer"
-                          >
-                            <PencilSimple size={15} weight="regular" />
-                          </button>
-                          <button
-                            type="button"
-                            title="Дублировать"
-                            aria-label="Дублировать"
-                            onClick={() => onDuplicate(deck.id)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] text-muted transition-colors hover:bg-recess hover:text-ink cursor-pointer"
-                          >
-                            <Copy size={15} weight="regular" />
-                          </button>
-                          <button
-                            type="button"
-                            title="Удалить"
-                            aria-label="Удалить"
-                            onClick={() => setConfirmDeleteId(deck.id)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] text-muted transition-colors hover:bg-recess hover:text-[var(--status-danger)] cursor-pointer"
-                          >
-                            <Trash size={15} weight="regular" />
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
+                  {isDeleting ? (
+                    <div className="flex shrink-0 items-center gap-1 rounded-[6px] border border-hairline bg-surface px-2 py-1">
+                      <span className="text-[11px] font-medium text-[var(--status-danger)]">
+                        Удалить?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDelete(deck.id);
+                          setConfirmDeleteId(null);
+                        }}
+                        className="rounded-[4px] bg-[var(--status-danger)] px-2 py-0.5 text-[11px] font-medium text-white cursor-pointer"
+                      >
+                        Да
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="rounded-[4px] border border-hairline bg-recess px-2 py-0.5 text-[11px] font-medium text-ink cursor-pointer"
+                      >
+                        Нет
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      <button
+                        type="button"
+                        title="Переименовать"
+                        aria-label="Переименовать"
+                        onClick={() => {
+                          setEditingId(deck.id);
+                          setDraftTitle(deck.title);
+                        }}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] text-muted transition-colors hover:bg-surface hover:text-ink cursor-pointer"
+                      >
+                        <PencilSimple size={15} weight="regular" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Дублировать"
+                        aria-label="Дублировать"
+                        onClick={() => onDuplicate(deck.id)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] text-muted transition-colors hover:bg-surface hover:text-ink cursor-pointer"
+                      >
+                        <Copy size={15} weight="regular" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Удалить"
+                        aria-label="Удалить"
+                        onClick={() => setConfirmDeleteId(deck.id)}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] text-muted transition-colors hover:bg-surface hover:text-[var(--status-danger)] cursor-pointer"
+                      >
+                        <Trash size={15} weight="regular" />
+                      </button>
+                    </div>
+                  )}
                 </div>
-              </motion.article>
+              </article>
             );
           })}
         </div>
