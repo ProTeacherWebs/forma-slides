@@ -14,24 +14,55 @@ import {
   TextElement,
   ThemeDefinition,
 } from "@/types/presentation";
-import {
-  buildGeneratedMockDeck,
-  MOCK_ACTIVITY,
-  MOCK_PRESENTATIONS,
-  MOCK_VERSIONS,
-} from "@/lib/mock/mock-presentations";
+import { buildGeneratedMockDeck } from "@/lib/mock/mock-presentations";
 import { BUILTIN_THEMES, resolveTheme } from "@/lib/themes/builtin-themes";
 import { reflowSlideToLayout } from "@/lib/layout/layout-catalog";
+import {
+  addActivityToDb,
+  clearActivityFromDb,
+  deleteCustomThemeFromDb,
+  deletePresentationFromDb,
+  deleteVersionFromDb,
+  loadAllWorkspaceData,
+  saveCustomThemeToDb,
+  savePresentationToDb,
+  saveVersionToDb,
+} from "@/lib/db/forma-db";
+import {
+  ProjectSortOption,
+  readUiPrefs,
+  writeUiPrefs,
+} from "@/lib/storage/ui-prefs";
 import { generateId } from "@/lib/utils";
 
+const MAX_HISTORY_STEPS = 50;
+
+export interface DeckSnapshot {
+  slides: Slide[];
+  themeId: string;
+  label: string;
+}
+
+export interface DeckHistory {
+  past: DeckSnapshot[];
+  future: DeckSnapshot[];
+}
+
 interface WorkspaceState {
+  hydrated: boolean;
+  hydrating: boolean;
   presentations: Presentation[];
   customThemes: ThemeDefinition[];
   versions: ProjectVersion[];
   activity: ActivityLogItem[];
   modelPreference: ModelPreference;
+  projectSort: ProjectSortOption;
+  historyByDeck: Record<string, DeckHistory>;
 
+  hydrate: () => Promise<void>;
   setModelPreference: (pref: ModelPreference) => void;
+  setProjectSort: (sort: ProjectSortOption) => void;
+
   createBlankPresentation: (themeId?: string) => Presentation;
   createMockPresentation: (params: {
     title: string;
@@ -43,13 +74,18 @@ interface WorkspaceState {
   duplicatePresentation: (id: string) => Presentation | null;
   deletePresentation: (id: string) => void;
 
+  captureHistoryCheckpoint: (presentationId: string, label: string) => void;
+  undo: (presentationId: string) => string | null;
+  redo: (presentationId: string) => string | null;
+
   setPresentationTheme: (presentationId: string, themeId: string) => void;
   applySlideLayout: (presentationId: string, slideId: string, layoutId: SlideLayoutId) => void;
   updateElementStyle: (
     presentationId: string,
     slideId: string,
     elementId: string,
-    patch: Partial<TextElement["style"]>
+    patch: Partial<TextElement["style"]>,
+    recordHistory?: boolean
   ) => void;
   updateTextContent: (
     presentationId: string,
@@ -68,6 +104,7 @@ interface WorkspaceState {
   deleteCustomTheme: (themeId: string) => void;
 
   saveManualVersion: (presentationId: string, label: string) => void;
+  deleteVersion: (versionId: string) => void;
   restoreVersion: (versionId: string) => void;
   replaceSlidesWithLog: (
     presentationId: string,
@@ -75,30 +112,86 @@ interface WorkspaceState {
     summary: string,
     action?: ActivityAction
   ) => void;
+  clearActivity: () => void;
 }
 
-function logActivity(
-  state: WorkspaceState,
+function persistAsync(fn: () => Promise<void>) {
+  fn().catch((err) => console.warn("IndexedDB persistence error:", err));
+}
+
+function createActivityItem(
   item: Omit<ActivityLogItem, "id" | "createdAt">
-): ActivityLogItem[] {
-  return [
-    {
-      ...item,
-      id: generateId("act"),
-      createdAt: Date.now(),
+): ActivityLogItem {
+  return {
+    ...item,
+    id: generateId("act"),
+    createdAt: Date.now(),
+  };
+}
+
+function pushSnapshotToHistory(
+  historyByDeck: Record<string, DeckHistory>,
+  deck: Presentation,
+  label: string
+): Record<string, DeckHistory> {
+  const prev = historyByDeck[deck.id] || { past: [], future: [] };
+  const snap: DeckSnapshot = {
+    slides: structuredClone(deck.slides),
+    themeId: deck.themeId,
+    label,
+  };
+  const nextPast = [...prev.past, snap].slice(-MAX_HISTORY_STEPS);
+  return {
+    ...historyByDeck,
+    [deck.id]: {
+      past: nextPast,
+      future: [],
     },
-    ...state.activity,
-  ];
+  };
 }
 
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
-  presentations: MOCK_PRESENTATIONS,
+  hydrated: false,
+  hydrating: false,
+  presentations: [],
   customThemes: [],
-  versions: MOCK_VERSIONS,
-  activity: MOCK_ACTIVITY,
+  versions: [],
+  activity: [],
   modelPreference: "auto",
+  projectSort: "updatedDesc",
+  historyByDeck: {},
 
-  setModelPreference: (modelPreference) => set({ modelPreference }),
+  hydrate: async () => {
+    if (get().hydrated || get().hydrating) return;
+    set({ hydrating: true });
+    try {
+      const prefs = readUiPrefs();
+      const data = await loadAllWorkspaceData();
+      set({
+        presentations: data.presentations,
+        customThemes: data.customThemes,
+        versions: data.versions,
+        activity: data.activity,
+        modelPreference: prefs.modelPreference,
+        projectSort: prefs.projectSort,
+        hydrated: true,
+        hydrating: false,
+      });
+    } catch (err) {
+      console.warn("Workspace hydrate failed:", err);
+      set({ hydrated: true, hydrating: false });
+    }
+  },
+
+  setModelPreference: (modelPreference) => {
+    writeUiPrefs({ modelPreference });
+    set({ modelPreference });
+  },
+
+  setProjectSort: (projectSort) => {
+    writeUiPrefs({ projectSort });
+    set({ projectSort });
+  },
 
   createBlankPresentation: (themeId = "swiss-editorial") => {
     const theme = resolveTheme(themeId, get().customThemes);
@@ -107,49 +200,69 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       slideCount: 3,
       theme,
     });
+    const act = createActivityItem({
+      presentationId: deck.id,
+      presentationTitle: deck.title,
+      action: "created",
+      summary: `Создан пустой проект в стиле ${theme.name}`,
+    });
+
     set((state) => ({
       presentations: [deck, ...state.presentations],
-      activity: logActivity(state, {
-        presentationId: deck.id,
-        presentationTitle: deck.title,
-        action: "created",
-        summary: `Создан пустой проект в стиле ${theme.name}`,
-      }),
+      activity: [act, ...state.activity],
     }));
+    persistAsync(async () => {
+      await savePresentationToDb(deck);
+      await addActivityToDb(act);
+    });
     return deck;
   },
 
   createMockPresentation: ({ title, slideCount, themeId, sourceLabel }) => {
     const theme = resolveTheme(themeId, get().customThemes);
     const deck = buildGeneratedMockDeck({ title, slideCount, theme });
+    const act = createActivityItem({
+      presentationId: deck.id,
+      presentationTitle: deck.title,
+      action: sourceLabel ? "imported" : "created",
+      summary: sourceLabel
+        ? `Подготовлен прототип из источника «${sourceLabel}» (${slideCount} слайдов)`
+        : `Создан прототип презентации (${slideCount} слайдов, стиль ${theme.name})`,
+    });
+
     set((state) => ({
       presentations: [deck, ...state.presentations],
-      activity: logActivity(state, {
-        presentationId: deck.id,
-        presentationTitle: deck.title,
-        action: sourceLabel ? "imported" : "created",
-        summary: sourceLabel
-          ? `Подготовлен прототип из источника «${sourceLabel}» (${slideCount} слайдов)`
-          : `Создан прототип презентации (${slideCount} слайдов, стиль ${theme.name})`,
-      }),
+      activity: [act, ...state.activity],
     }));
+    persistAsync(async () => {
+      await savePresentationToDb(deck);
+      await addActivityToDb(act);
+    });
     return deck;
   },
 
   renamePresentation: (id, title) => {
     const trimmed = title.trim();
     if (!trimmed) return;
+    const target = get().presentations.find((p) => p.id === id);
+    if (!target || target.title === trimmed) return;
+
+    const updated: Presentation = { ...target, title: trimmed, updatedAt: Date.now() };
+    const act = createActivityItem({
+      presentationId: id,
+      presentationTitle: trimmed,
+      action: "renamed",
+      summary: `Презентация переименована в «${trimmed}»`,
+    });
+
     set((state) => ({
-      presentations: state.presentations.map((p) =>
-        p.id === id ? { ...p, title: trimmed, updatedAt: Date.now() } : p
-      ),
-      activity: logActivity(state, {
-        presentationId: id,
-        presentationTitle: trimmed,
-        action: "renamed",
-        summary: `Презентация переименована в «${trimmed}»`,
-      }),
+      presentations: state.presentations.map((p) => (p.id === id ? updated : p)),
+      activity: [act, ...state.activity],
     }));
+    persistAsync(async () => {
+      await savePresentationToDb(updated);
+      await addActivityToDb(act);
+    });
   },
 
   duplicatePresentation: (id) => {
@@ -162,117 +275,249 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
+    const act = createActivityItem({
+      presentationId: copy.id,
+      presentationTitle: copy.title,
+      action: "created",
+      summary: `Создана копия проекта «${source.title}»`,
+    });
+
     set((state) => ({
       presentations: [copy, ...state.presentations],
-      activity: logActivity(state, {
-        presentationId: copy.id,
-        presentationTitle: copy.title,
-        action: "created",
-        summary: `Создана копия проекта «${source.title}»`,
-      }),
+      activity: [act, ...state.activity],
     }));
+    persistAsync(async () => {
+      await savePresentationToDb(copy);
+      await addActivityToDb(act);
+    });
     return copy;
   },
 
   deletePresentation: (id) => {
+    set((state) => {
+      const nextHistory = { ...state.historyByDeck };
+      delete nextHistory[id];
+      return {
+        presentations: state.presentations.filter((p) => p.id !== id),
+        versions: state.versions.filter((v) => v.presentationId !== id),
+        historyByDeck: nextHistory,
+      };
+    });
+    persistAsync(() => deletePresentationFromDb(id));
+  },
+
+  captureHistoryCheckpoint: (presentationId, label) => {
+    const deck = get().presentations.find((p) => p.id === presentationId);
+    if (!deck) return;
     set((state) => ({
-      presentations: state.presentations.filter((p) => p.id !== id),
-      versions: state.versions.filter((v) => v.presentationId !== id),
+      historyByDeck: pushSnapshotToHistory(state.historyByDeck, deck, label),
     }));
+  },
+
+  undo: (presentationId) => {
+    const deck = get().presentations.find((p) => p.id === presentationId);
+    const hist = get().historyByDeck[presentationId];
+    if (!deck || !hist || hist.past.length === 0) return null;
+
+    const targetSnap = hist.past[hist.past.length - 1];
+    const nextPast = hist.past.slice(0, -1);
+    const redoSnap: DeckSnapshot = {
+      slides: structuredClone(deck.slides),
+      themeId: deck.themeId,
+      label: targetSnap.label,
+    };
+    const nextDeck: Presentation = {
+      ...deck,
+      slides: structuredClone(targetSnap.slides),
+      themeId: targetSnap.themeId,
+      updatedAt: Date.now(),
+    };
+
+    set((state) => ({
+      presentations: state.presentations.map((p) =>
+        p.id === presentationId ? nextDeck : p
+      ),
+      historyByDeck: {
+        ...state.historyByDeck,
+        [presentationId]: {
+          past: nextPast,
+          future: [redoSnap, ...state.historyByDeck[presentationId].future].slice(
+            0,
+            MAX_HISTORY_STEPS
+          ),
+        },
+      },
+    }));
+    persistAsync(() => savePresentationToDb(nextDeck));
+    return targetSnap.label;
+  },
+
+  redo: (presentationId) => {
+    const deck = get().presentations.find((p) => p.id === presentationId);
+    const hist = get().historyByDeck[presentationId];
+    if (!deck || !hist || hist.future.length === 0) return null;
+
+    const targetSnap = hist.future[0];
+    const nextFuture = hist.future.slice(1);
+    const undoSnap: DeckSnapshot = {
+      slides: structuredClone(deck.slides),
+      themeId: deck.themeId,
+      label: targetSnap.label,
+    };
+    const nextDeck: Presentation = {
+      ...deck,
+      slides: structuredClone(targetSnap.slides),
+      themeId: targetSnap.themeId,
+      updatedAt: Date.now(),
+    };
+
+    set((state) => ({
+      presentations: state.presentations.map((p) =>
+        p.id === presentationId ? nextDeck : p
+      ),
+      historyByDeck: {
+        ...state.historyByDeck,
+        [presentationId]: {
+          past: [...state.historyByDeck[presentationId].past, undoSnap].slice(
+            -MAX_HISTORY_STEPS
+          ),
+          future: nextFuture,
+        },
+      },
+    }));
+    persistAsync(() => savePresentationToDb(nextDeck));
+    return targetSnap.label;
   },
 
   setPresentationTheme: (presentationId, themeId) => {
+    const deck = get().presentations.find((p) => p.id === presentationId);
+    if (!deck) return;
     const theme = resolveTheme(themeId, get().customThemes);
-    set((state) => ({
-      presentations: state.presentations.map((deck) => {
-        if (deck.id !== presentationId) return deck;
-        const slides = deck.slides.map((slide) => ({
-          ...slide,
-          elements: slide.elements.map((el) => {
-            if (el.type !== "text") return el;
-            const isDisplay = el.role === "title" || el.role === "stat" || el.role === "quote";
-            const nextColor =
-              el.role === "stat"
-                ? theme.palette.accent
-                : el.role === "subtitle"
-                  ? theme.palette.textSecondary
-                  : theme.palette.textPrimary;
-            return {
-              ...el,
-              style: {
-                ...el.style,
-                fontFamily: isDisplay
-                  ? theme.typography.displayFontVar
-                  : theme.typography.bodyFontVar,
-                color: nextColor,
-              },
-            };
-          }),
-        }));
-        return { ...deck, themeId: theme.id, slides, updatedAt: Date.now() };
+
+    const slides = deck.slides.map((slide) => ({
+      ...slide,
+      elements: slide.elements.map((el) => {
+        if (el.type !== "text") return el;
+        const isDisplay = el.role === "title" || el.role === "stat" || el.role === "quote";
+        const nextColor =
+          el.role === "stat"
+            ? theme.palette.accent
+            : el.role === "subtitle"
+              ? theme.palette.textSecondary
+              : theme.palette.textPrimary;
+        return {
+          ...el,
+          style: {
+            ...el.style,
+            fontFamily: isDisplay
+              ? theme.typography.displayFontVar
+              : theme.typography.bodyFontVar,
+            color: nextColor,
+          },
+        };
       }),
     }));
+
+    const nextDeck: Presentation = {
+      ...deck,
+      themeId: theme.id,
+      slides,
+      updatedAt: Date.now(),
+    };
+
+    set((state) => ({
+      historyByDeck: pushSnapshotToHistory(
+        state.historyByDeck,
+        deck,
+        `Смена стиля на «${theme.name}»`
+      ),
+      presentations: state.presentations.map((p) =>
+        p.id === presentationId ? nextDeck : p
+      ),
+    }));
+    persistAsync(() => savePresentationToDb(nextDeck));
   },
 
   applySlideLayout: (presentationId, slideId, layoutId) => {
-    const customThemes = get().customThemes;
+    const deck = get().presentations.find((p) => p.id === presentationId);
+    if (!deck) return;
+    const theme = resolveTheme(deck.themeId, get().customThemes);
+    const nextDeck: Presentation = {
+      ...deck,
+      updatedAt: Date.now(),
+      slides: deck.slides.map((s) =>
+        s.id === slideId ? reflowSlideToLayout(s, layoutId, theme) : s
+      ),
+    };
+
     set((state) => ({
-      presentations: state.presentations.map((deck) => {
-        if (deck.id !== presentationId) return deck;
-        const theme = resolveTheme(deck.themeId, customThemes);
+      historyByDeck: pushSnapshotToHistory(state.historyByDeck, deck, "Смена макета слайда"),
+      presentations: state.presentations.map((p) =>
+        p.id === presentationId ? nextDeck : p
+      ),
+    }));
+    persistAsync(() => savePresentationToDb(nextDeck));
+  },
+
+  updateElementStyle: (presentationId, slideId, elementId, patch, recordHistory = true) => {
+    const deck = get().presentations.find((p) => p.id === presentationId);
+    if (!deck) return;
+
+    const nextDeck: Presentation = {
+      ...deck,
+      updatedAt: Date.now(),
+      slides: deck.slides.map((slide) => {
+        if (slide.id !== slideId) return slide;
         return {
-          ...deck,
-          updatedAt: Date.now(),
-          slides: deck.slides.map((s) =>
-            s.id === slideId ? reflowSlideToLayout(s, layoutId, theme) : s
+          ...slide,
+          elements: slide.elements.map((el) =>
+            el.id === elementId && el.type === "text"
+              ? { ...el, style: { ...el.style, ...patch } }
+              : el
           ),
         };
       }),
-    }));
-  },
+    };
 
-  updateElementStyle: (presentationId, slideId, elementId, patch) => {
     set((state) => ({
-      presentations: state.presentations.map((deck) => {
-        if (deck.id !== presentationId) return deck;
-        return {
-          ...deck,
-          updatedAt: Date.now(),
-          slides: deck.slides.map((slide) => {
-            if (slide.id !== slideId) return slide;
-            return {
-              ...slide,
-              elements: slide.elements.map((el) =>
-                el.id === elementId && el.type === "text"
-                  ? { ...el, style: { ...el.style, ...patch } }
-                  : el
-              ),
-            };
-          }),
-        };
-      }),
+      historyByDeck: recordHistory
+        ? pushSnapshotToHistory(state.historyByDeck, deck, "Форматирование текста")
+        : state.historyByDeck,
+      presentations: state.presentations.map((p) =>
+        p.id === presentationId ? nextDeck : p
+      ),
     }));
+    persistAsync(() => savePresentationToDb(nextDeck));
   },
 
   updateTextContent: (presentationId, slideId, elementId, content) => {
-    set((state) => ({
-      presentations: state.presentations.map((deck) => {
-        if (deck.id !== presentationId) return deck;
+    const deck = get().presentations.find((p) => p.id === presentationId);
+    if (!deck) return;
+    const slide = deck.slides.find((s) => s.id === slideId);
+    const el = slide?.elements.find((e) => e.id === elementId);
+    if (el && el.type === "text" && el.content === content) return;
+
+    const nextDeck: Presentation = {
+      ...deck,
+      updatedAt: Date.now(),
+      slides: deck.slides.map((s) => {
+        if (s.id !== slideId) return s;
         return {
-          ...deck,
-          updatedAt: Date.now(),
-          slides: deck.slides.map((slide) => {
-            if (slide.id !== slideId) return slide;
-            return {
-              ...slide,
-              elements: slide.elements.map((el) =>
-                el.id === elementId && el.type === "text" ? { ...el, content } : el
-              ),
-            };
-          }),
+          ...s,
+          elements: s.elements.map((item) =>
+            item.id === elementId && item.type === "text" ? { ...item, content } : item
+          ),
         };
       }),
+    };
+
+    set((state) => ({
+      historyByDeck: pushSnapshotToHistory(state.historyByDeck, deck, "Правка текста"),
+      presentations: state.presentations.map((p) =>
+        p.id === presentationId ? nextDeck : p
+      ),
     }));
+    persistAsync(() => savePresentationToDb(nextDeck));
   },
 
   addSlide: (presentationId, afterIndex) => {
@@ -330,18 +575,21 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       ],
     };
 
+    const copy = [...deck.slides];
+    copy.splice(insertAt, 0, newSlide);
+    const nextDeck: Presentation = {
+      ...deck,
+      updatedAt: Date.now(),
+      slides: copy.map((s, idx) => ({ ...s, index: idx })),
+    };
+
     set((state) => ({
-      presentations: state.presentations.map((p) => {
-        if (p.id !== presentationId) return p;
-        const copy = [...p.slides];
-        copy.splice(insertAt, 0, newSlide);
-        return {
-          ...p,
-          updatedAt: Date.now(),
-          slides: copy.map((s, idx) => ({ ...s, index: idx })),
-        };
-      }),
+      historyByDeck: pushSnapshotToHistory(state.historyByDeck, deck, "Добавление слайда"),
+      presentations: state.presentations.map((p) =>
+        p.id === presentationId ? nextDeck : p
+      ),
     }));
+    persistAsync(() => savePresentationToDb(nextDeck));
     return newSlide;
   },
 
@@ -356,57 +604,73 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       id: generateId("slide"),
       elements: source.elements.map((el) => ({ ...structuredClone(el), id: generateId("el") })),
     };
+
+    const copy = [...deck.slides];
+    copy.splice(idx + 1, 0, clone);
+    const nextDeck: Presentation = {
+      ...deck,
+      updatedAt: Date.now(),
+      slides: copy.map((s, i) => ({ ...s, index: i })),
+    };
+
     set((state) => ({
-      presentations: state.presentations.map((p) => {
-        if (p.id !== presentationId) return p;
-        const copy = [...p.slides];
-        copy.splice(idx + 1, 0, clone);
-        return {
-          ...p,
-          updatedAt: Date.now(),
-          slides: copy.map((s, i) => ({ ...s, index: i })),
-        };
-      }),
+      historyByDeck: pushSnapshotToHistory(state.historyByDeck, deck, "Дублирование слайда"),
+      presentations: state.presentations.map((p) =>
+        p.id === presentationId ? nextDeck : p
+      ),
     }));
+    persistAsync(() => savePresentationToDb(nextDeck));
     return clone;
   },
 
   deleteSlide: (presentationId, slideId) => {
+    const deck = get().presentations.find((p) => p.id === presentationId);
+    if (!deck || deck.slides.length <= 1) return;
+    const filtered = deck.slides.filter((s) => s.id !== slideId);
+    const nextDeck: Presentation = {
+      ...deck,
+      updatedAt: Date.now(),
+      slides: filtered.map((s, idx) => ({ ...s, index: idx })),
+    };
+
     set((state) => ({
-      presentations: state.presentations.map((p) => {
-        if (p.id !== presentationId || p.slides.length <= 1) return p;
-        const filtered = p.slides.filter((s) => s.id !== slideId);
-        return {
-          ...p,
-          updatedAt: Date.now(),
-          slides: filtered.map((s, idx) => ({ ...s, index: idx })),
-        };
-      }),
+      historyByDeck: pushSnapshotToHistory(state.historyByDeck, deck, "Удаление слайда"),
+      presentations: state.presentations.map((p) =>
+        p.id === presentationId ? nextDeck : p
+      ),
     }));
+    persistAsync(() => savePresentationToDb(nextDeck));
   },
 
   moveSlide: (presentationId, fromIndex, toIndex) => {
+    const deck = get().presentations.find((p) => p.id === presentationId);
+    if (!deck) return;
+    if (
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= deck.slides.length ||
+      toIndex >= deck.slides.length ||
+      fromIndex === toIndex
+    ) {
+      return;
+    }
+
+    const copy = [...deck.slides];
+    const [moved] = copy.splice(fromIndex, 1);
+    copy.splice(toIndex, 0, moved);
+    const nextDeck: Presentation = {
+      ...deck,
+      updatedAt: Date.now(),
+      slides: copy.map((s, idx) => ({ ...s, index: idx })),
+    };
+
     set((state) => ({
-      presentations: state.presentations.map((p) => {
-        if (p.id !== presentationId) return p;
-        if (
-          fromIndex < 0 ||
-          toIndex < 0 ||
-          fromIndex >= p.slides.length ||
-          toIndex >= p.slides.length
-        ) {
-          return p;
-        }
-        const copy = [...p.slides];
-        const [moved] = copy.splice(fromIndex, 1);
-        copy.splice(toIndex, 0, moved);
-        return {
-          ...p,
-          updatedAt: Date.now(),
-          slides: copy.map((s, idx) => ({ ...s, index: idx })),
-        };
-      }),
+      historyByDeck: pushSnapshotToHistory(state.historyByDeck, deck, "Перестановка слайдов"),
+      presentations: state.presentations.map((p) =>
+        p.id === presentationId ? nextDeck : p
+      ),
     }));
+    persistAsync(() => savePresentationToDb(nextDeck));
   },
 
   addElement: (presentationId, slideId, type) => {
@@ -500,36 +764,44 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       };
     }
 
+    const nextDeck: Presentation = {
+      ...deck,
+      updatedAt: Date.now(),
+      slides: deck.slides.map((s) =>
+        s.id === slideId ? { ...s, elements: [...s.elements, el] } : s
+      ),
+    };
+
     set((state) => ({
-      presentations: state.presentations.map((p) => {
-        if (p.id !== presentationId) return p;
-        return {
-          ...p,
-          updatedAt: Date.now(),
-          slides: p.slides.map((s) =>
-            s.id === slideId ? { ...s, elements: [...s.elements, el] } : s
-          ),
-        };
-      }),
+      historyByDeck: pushSnapshotToHistory(state.historyByDeck, deck, "Добавление элемента"),
+      presentations: state.presentations.map((p) =>
+        p.id === presentationId ? nextDeck : p
+      ),
     }));
+    persistAsync(() => savePresentationToDb(nextDeck));
     return el;
   },
 
   deleteElement: (presentationId, slideId, elementId) => {
+    const deck = get().presentations.find((p) => p.id === presentationId);
+    if (!deck) return;
+    const nextDeck: Presentation = {
+      ...deck,
+      updatedAt: Date.now(),
+      slides: deck.slides.map((s) =>
+        s.id === slideId
+          ? { ...s, elements: s.elements.filter((el) => el.id !== elementId) }
+          : s
+      ),
+    };
+
     set((state) => ({
-      presentations: state.presentations.map((p) => {
-        if (p.id !== presentationId) return p;
-        return {
-          ...p,
-          updatedAt: Date.now(),
-          slides: p.slides.map((s) =>
-            s.id === slideId
-              ? { ...s, elements: s.elements.filter((el) => el.id !== elementId) }
-              : s
-          ),
-        };
-      }),
+      historyByDeck: pushSnapshotToHistory(state.historyByDeck, deck, "Удаление элемента"),
+      presentations: state.presentations.map((p) =>
+        p.id === presentationId ? nextDeck : p
+      ),
     }));
+    persistAsync(() => savePresentationToDb(nextDeck));
   },
 
   addCustomTheme: (prompt, name) => {
@@ -541,7 +813,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const base = BUILTIN_THEMES[0];
     const theme: ThemeDefinition = {
       id: generateId("theme"),
-      name: name?.trim() || (cleanPrompt.slice(0, 28) || "Пользовательский стиль"),
+      name: name?.trim() || cleanPrompt.slice(0, 28) || "Пользовательский стиль",
       description: cleanPrompt || "Созданный стиль оформления",
       isBuiltin: false,
       prompt: cleanPrompt,
@@ -578,16 +850,27 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     };
 
     set((state) => ({ customThemes: [theme, ...state.customThemes] }));
+    persistAsync(() => saveCustomThemeToDb(theme));
     return theme;
   },
 
   deleteCustomTheme: (themeId) => {
+    const affectedDecks: Presentation[] = [];
     set((state) => ({
       customThemes: state.customThemes.filter((t) => t.id !== themeId),
-      presentations: state.presentations.map((p) =>
-        p.themeId === themeId ? { ...p, themeId: BUILTIN_THEMES[0].id } : p
-      ),
+      presentations: state.presentations.map((p) => {
+        if (p.themeId !== themeId) return p;
+        const updated = { ...p, themeId: BUILTIN_THEMES[0].id };
+        affectedDecks.push(updated);
+        return updated;
+      }),
     }));
+    persistAsync(async () => {
+      await deleteCustomThemeFromDb(themeId);
+      for (const d of affectedDecks) {
+        await savePresentationToDb(d);
+      }
+    });
   },
 
   saveManualVersion: (presentationId, label) => {
@@ -604,35 +887,56 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       createdAt: Date.now(),
     };
     set((state) => ({ versions: [version, ...state.versions] }));
+    persistAsync(() => saveVersionToDb(version));
+  },
+
+  deleteVersion: (versionId) => {
+    set((state) => ({
+      versions: state.versions.filter((v) => v.id !== versionId),
+    }));
+    persistAsync(() => deleteVersionFromDb(versionId));
   },
 
   restoreVersion: (versionId) => {
     const ver = get().versions.find((v) => v.id === versionId);
     if (!ver) return;
+    const deck = get().presentations.find((p) => p.id === ver.presentationId);
+    if (!deck) return;
+
+    const nextDeck: Presentation = {
+      ...deck,
+      themeId: ver.themeId,
+      slides: structuredClone(ver.slidesSnapshot),
+      updatedAt: Date.now(),
+    };
+    const act = createActivityItem({
+      presentationId: ver.presentationId,
+      presentationTitle: deck.title,
+      action: "restored_version",
+      summary: `Восстановлена версия «${ver.label}»`,
+    });
+
     set((state) => ({
-      presentations: state.presentations.map((p) =>
-        p.id === ver.presentationId
-          ? {
-              ...p,
-              themeId: ver.themeId,
-              slides: structuredClone(ver.slidesSnapshot),
-              updatedAt: Date.now(),
-            }
-          : p
+      historyByDeck: pushSnapshotToHistory(
+        state.historyByDeck,
+        deck,
+        `Откат к версии «${ver.label}»`
       ),
-      activity: logActivity(state, {
-        presentationId: ver.presentationId,
-        presentationTitle:
-          state.presentations.find((p) => p.id === ver.presentationId)?.title || "Презентация",
-        action: "restored_version",
-        summary: `Восстановлена версия «${ver.label}»`,
-      }),
+      presentations: state.presentations.map((p) =>
+        p.id === ver.presentationId ? nextDeck : p
+      ),
+      activity: [act, ...state.activity],
     }));
+    persistAsync(async () => {
+      await savePresentationToDb(nextDeck);
+      await addActivityToDb(act);
+    });
   },
 
   replaceSlidesWithLog: (presentationId, nextSlides, summary, action = "ai_edit") => {
     const deck = get().presentations.find((p) => p.id === presentationId);
     if (!deck) return;
+
     const autoVer: ProjectVersion = {
       id: generateId("ver"),
       presentationId,
@@ -643,19 +947,35 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       slidesSnapshot: structuredClone(deck.slides),
       createdAt: Date.now(),
     };
+    const nextDeck: Presentation = {
+      ...deck,
+      slides: structuredClone(nextSlides),
+      updatedAt: Date.now(),
+    };
+    const act = createActivityItem({
+      presentationId,
+      presentationTitle: deck.title,
+      action,
+      summary,
+    });
+
     set((state) => ({
+      historyByDeck: pushSnapshotToHistory(state.historyByDeck, deck, summary),
       versions: [autoVer, ...state.versions],
       presentations: state.presentations.map((p) =>
-        p.id === presentationId
-          ? { ...p, slides: structuredClone(nextSlides), updatedAt: Date.now() }
-          : p
+        p.id === presentationId ? nextDeck : p
       ),
-      activity: logActivity(state, {
-        presentationId,
-        presentationTitle: deck.title,
-        action,
-        summary,
-      }),
+      activity: [act, ...state.activity],
     }));
+    persistAsync(async () => {
+      await saveVersionToDb(autoVer);
+      await savePresentationToDb(nextDeck);
+      await addActivityToDb(act);
+    });
+  },
+
+  clearActivity: () => {
+    set({ activity: [] });
+    persistAsync(() => clearActivityFromDb());
   },
 }));

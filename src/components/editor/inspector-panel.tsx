@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import {
   Check,
   ClockCounterClockwise,
+  Eye,
   Layout,
   MagicWand,
   Palette,
@@ -40,7 +41,9 @@ interface InspectorPanelProps {
   onDeleteCustomTheme: (themeId: string) => void;
   onPreviewAiEdit: (scope: AiScope, instruction: string) => void;
   onSaveManualVersion: (label: string) => void;
+  onPreviewVersion: (version: ProjectVersion) => void;
   onRestoreVersion: (versionId: string) => void;
+  onDeleteVersion: (versionId: string) => void;
 }
 
 const AI_PRESETS = [
@@ -119,7 +122,9 @@ export function InspectorPanel({
   onDeleteCustomTheme,
   onPreviewAiEdit,
   onSaveManualVersion,
+  onPreviewVersion,
   onRestoreVersion,
+  onDeleteVersion,
 }: InspectorPanelProps) {
   const [tab, setTab] = useState<InspectorTab>("layout");
   const [themePrompt, setThemePrompt] = useState("");
@@ -436,18 +441,39 @@ export function InspectorPanel({
                     key={ver.id}
                     className="rounded-[6px] border border-hairline bg-chrome p-2.5"
                   >
-                    <div className="text-xs font-medium text-ink">{ver.label}</div>
-                    <div className="mt-1 flex items-center justify-between text-[11px] text-muted">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="text-xs font-medium text-ink">{ver.label}</div>
+                      <button
+                        type="button"
+                        title="Удалить снимок"
+                        aria-label="Удалить снимок"
+                        onClick={() => onDeleteVersion(ver.id)}
+                        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-muted hover:bg-surface hover:text-[var(--status-danger)] cursor-pointer"
+                      >
+                        <Trash size={12} />
+                      </button>
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted">
                       <span>
                         {ver.slidesCount} сл. · {formatRelativeTime(ver.createdAt)}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => onRestoreVersion(ver.id)}
-                        className="font-medium text-[var(--accent-primary)] hover:underline cursor-pointer"
-                      >
-                        Восстановить
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onPreviewVersion(ver)}
+                          className="inline-flex items-center gap-1 font-medium text-ink hover:text-[var(--accent-primary)] cursor-pointer"
+                        >
+                          <Eye size={12} />
+                          <span>Просмотр</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRestoreVersion(ver.id)}
+                          className="font-medium text-[var(--accent-primary)] hover:underline cursor-pointer"
+                        >
+                          Восстановить
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))

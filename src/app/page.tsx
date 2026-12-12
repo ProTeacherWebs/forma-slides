@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ClockCounterClockwise, FolderSimple } from "@phosphor-icons/react";
 import { useWorkspaceStore } from "@/store/workspace-store";
@@ -16,18 +16,26 @@ export default function HomePage() {
   const router = useRouter();
   const [section, setSection] = useState<"projects" | "history">("projects");
 
+  const hydrated = useWorkspaceStore((s) => s.hydrated);
   const presentations = useWorkspaceStore((s) => s.presentations);
   const customThemes = useWorkspaceStore((s) => s.customThemes);
   const activity = useWorkspaceStore((s) => s.activity);
   const modelPreference = useWorkspaceStore((s) => s.modelPreference);
+  const projectSort = useWorkspaceStore((s) => s.projectSort);
   const setModelPreference = useWorkspaceStore((s) => s.setModelPreference);
+  const setProjectSort = useWorkspaceStore((s) => s.setProjectSort);
   const createBlankPresentation = useWorkspaceStore((s) => s.createBlankPresentation);
   const createMockPresentation = useWorkspaceStore((s) => s.createMockPresentation);
   const renamePresentation = useWorkspaceStore((s) => s.renamePresentation);
   const duplicatePresentation = useWorkspaceStore((s) => s.duplicatePresentation);
   const deletePresentation = useWorkspaceStore((s) => s.deletePresentation);
+  const clearActivity = useWorkspaceStore((s) => s.clearActivity);
 
   const allThemes = [...customThemes, ...BUILTIN_THEMES];
+  const existingProjectIds = useMemo(
+    () => new Set(presentations.map((p) => p.id)),
+    [presentations]
+  );
 
   const handleBlank = () => {
     const deck = createBlankPresentation();
@@ -55,7 +63,6 @@ export default function HomePage() {
       />
 
       <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 sm:py-8">
-        {/* Mobile section + model switcher bar */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 sm:hidden">
           <div className="inline-flex rounded-[6px] border border-hairline bg-recess p-0.5">
             <button
@@ -93,15 +100,22 @@ export default function HomePage() {
           <>
             <CreatorPanel themes={allThemes} onGenerate={handleGenerate} />
             <ProjectGrid
+              hydrated={hydrated}
               presentations={presentations}
               customThemes={customThemes}
+              projectSort={projectSort}
+              onChangeSort={setProjectSort}
               onRename={renamePresentation}
               onDuplicate={duplicatePresentation}
               onDelete={deletePresentation}
             />
           </>
         ) : (
-          <HistoryPanel items={activity} />
+          <HistoryPanel
+            items={activity}
+            existingProjectIds={existingProjectIds}
+            onClearHistory={clearActivity}
+          />
         )}
       </main>
     </div>

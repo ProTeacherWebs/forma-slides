@@ -27,6 +27,12 @@ import { cn } from "@/lib/utils";
 interface TopToolbarProps {
   title: string;
   onRename: (nextTitle: string) => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  undoLabel?: string;
+  redoLabel?: string;
+  onUndo: () => void;
+  onRedo: () => void;
   modelPreference: ModelPreference;
   onChangeModel: (pref: ModelPreference) => void;
   onAddElement: (type: ElementType) => void;
@@ -38,6 +44,12 @@ interface TopToolbarProps {
 export function TopToolbar({
   title,
   onRename,
+  canUndo,
+  canRedo,
+  undoLabel,
+  redoLabel,
+  onUndo,
+  onRedo,
   modelPreference,
   onChangeModel,
   onAddElement,
@@ -107,17 +119,21 @@ export function TopToolbar({
         <div className="hidden items-center gap-0.5 pl-2 border-l border-hairline sm:flex">
           <button
             type="button"
-            title="Отменить (Ctrl+Z) — история подключается на Шаге 2"
+            disabled={!canUndo}
+            onClick={onUndo}
+            title={canUndo ? `Отменить: ${undoLabel || "действие"} (Ctrl+Z)` : "Нечего отменять"}
             aria-label="Отменить"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] text-muted transition-colors hover:bg-recess hover:text-ink cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] text-ink transition-colors hover:bg-recess disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
           >
             <ArrowCounterClockwise size={15} weight="regular" />
           </button>
           <button
             type="button"
-            title="Повторить (Ctrl+Y)"
+            disabled={!canRedo}
+            onClick={onRedo}
+            title={canRedo ? `Повторить: ${redoLabel || "действие"} (Ctrl+Y)` : "Нечего повторять"}
             aria-label="Повторить"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] text-muted transition-colors hover:bg-recess hover:text-ink cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] text-ink transition-colors hover:bg-recess disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
           >
             <ArrowClockwise size={15} weight="regular" />
           </button>

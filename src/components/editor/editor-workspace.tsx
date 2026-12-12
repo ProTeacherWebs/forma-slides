@@ -1,26 +1,32 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { MagnifyingGlassMinus, MagnifyingGlassPlus } from "@phosphor-icons/react";
 import { useWorkspaceStore } from "@/store/workspace-store";
 import { BUILTIN_THEMES, resolveTheme } from "@/lib/themes/builtin-themes";
-import { Slide, TextElement } from "@/types/presentation";
+import { ProjectVersion, Slide, TextElement } from "@/types/presentation";
 import { TopToolbar } from "@/components/editor/top-toolbar";
 import { SlideRail } from "@/components/editor/slide-rail";
 import { SlideRenderer } from "@/components/editor/slide-renderer";
 import { FloatingTextToolbar } from "@/components/editor/floating-text-toolbar";
 import { AiScope, InspectorPanel } from "@/components/editor/inspector-panel";
 import { AiDiffPreviewModal } from "@/components/editor/ai-diff-preview-modal";
+import { VersionPreviewModal } from "@/components/editor/version-preview-modal";
 import { PresentOverlay } from "@/components/editor/present-overlay";
 
 export function EditorWorkspace({ presentationId }: { presentationId: string }) {
+  const hydrated = useWorkspaceStore((s) => s.hydrated);
   const presentations = useWorkspaceStore((s) => s.presentations);
   const customThemes = useWorkspaceStore((s) => s.customThemes);
   const allVersions = useWorkspaceStore((s) => s.versions);
+  const historyByDeck = useWorkspaceStore((s) => s.historyByDeck);
   const modelPreference = useWorkspaceStore((s) => s.modelPreference);
   const setModelPreference = useWorkspaceStore((s) => s.setModelPreference);
   const renamePresentation = useWorkspaceStore((s) => s.renamePresentation);
+  const captureHistoryCheckpoint = useWorkspaceStore((s) => s.captureHistoryCheckpoint);
+  const undo = useWorkspaceStore((s) => s.undo);
+  const redo = useWorkspaceStore((s) => s.redo);
   const setPresentationTheme = useWorkspaceStore((s) => s.setPresentationTheme);
   const applySlideLayout = useWorkspaceStore((s) => s.applySlideLayout);
   const updateElementStyle = useWorkspaceStore((s) => s.updateElementStyle);
@@ -34,16 +40,23 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
   const addCustomTheme = useWorkspaceStore((s) => s.addCustomTheme);
   const deleteCustomTheme = useWorkspaceStore((s) => s.deleteCustomTheme);
   const saveManualVersion = useWorkspaceStore((s) => s.saveManualVersion);
+  const deleteVersion = useWorkspaceStore((s) => s.deleteVersion);
   const restoreVersion = useWorkspaceStore((s) => s.restoreVersion);
   const replaceSlidesWithLog = useWorkspaceStore((s) => s.replaceSlidesWithLog);
 
   const deck = presentations.find((p) => p.id === presentationId);
+  const deckHistory = historyByDeck[presentationId];
+  const canUndo = Boolean(deckHistory && deckHistory.past.length > 0);
+  const canRedo = Boolean(deckHistory && deckHistory.future.length > 0);
+  const undoLabel = deckHistory?.past[deckHistory.past.length - 1]?.label;
+  const redoLabel = deckHistory?.future[0]?.label;
 
   const [activeSlideId, setActiveSlideId] = useState<string>("");
   const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
   const [editingElementId, setEditingElementId] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [presentOpen, setPresentOpen] = useState(false);
+  const [previewVersion, setPreviewVersion] = useState<ProjectVersion | null>(null);
   const [zoomOffset, setZoomOffset] = useState(1);
   const [baseScale, setBaseScale] = useState(0.65);
   const [notice, setNotice] = useState<string | null>(null);
@@ -76,13 +89,80 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
     const observer = new ResizeObserver(recalc);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [hydrated, deck?.id]);
 
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(null), 3500);
     return () => clearTimeout(timer);
   }, [notice]);
+
+  const handleUndo = useCallback(() => {
+    const undone = undo(presentationId);
+    if (undone) {
+      setNotice(`Отменено: ${undone}`);
+    }
+  }, [undo, presentationId]);
+
+  const handleRedo = useCallback(() => {
+    const redone = redo(presentationId);
+    if (redone) {
+      setNotice(`Повторено: ${redone}`);
+    }
+  }, [redo, presentationId]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTextInput =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable);
+      if (isTextInput) return;
+
+      const isMod = e.ctrlKey || e.metaKey;
+      if (!isMod) return;
+
+      if (e.key.toLowerCase() === "z" && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+      } else if (
+        e.key.toLowerCase() === "y" ||
+        (e.key.toLowerCase() === "z" && e.shiftKey)
+      ) {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleUndo, handleRedo]);
+
+  if (!hydrated) {
+    return (
+      <div className="flex h-[100dvh] flex-col overflow-hidden bg-chrome">
+        <div className="h-[52px] border-b border-hairline bg-surface px-4 flex items-center justify-between">
+          <div className="h-5 w-48 animate-pulse rounded bg-recess" />
+          <div className="h-8 w-28 animate-pulse rounded bg-recess" />
+        </div>
+        <div className="flex flex-1 min-h-0">
+          <div className="hidden w-[216px] border-r border-hairline bg-surface p-3 space-y-3 md:block">
+            <div className="aspect-video w-full animate-pulse rounded bg-recess" />
+            <div className="aspect-video w-full animate-pulse rounded bg-recess" />
+            <div className="aspect-video w-full animate-pulse rounded bg-recess" />
+          </div>
+          <div className="flex flex-1 items-center justify-center bg-recess p-8">
+            <div className="aspect-video w-full max-w-3xl animate-pulse rounded-[8px] border border-hairline bg-surface" />
+          </div>
+          <div className="hidden w-[320px] border-l border-hairline bg-surface p-4 space-y-3 xl:block">
+            <div className="h-8 w-full animate-pulse rounded bg-recess" />
+            <div className="h-32 w-full animate-pulse rounded bg-recess" />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!deck) {
     return (
@@ -158,6 +238,12 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
       <TopToolbar
         title={deck.title}
         onRename={(next) => renamePresentation(deck.id, next)}
+        canUndo={canUndo}
+        canRedo={canRedo}
+        undoLabel={undoLabel}
+        redoLabel={redoLabel}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
         modelPreference={modelPreference}
         onChangeModel={setModelPreference}
         onAddElement={(type) => {
@@ -208,8 +294,17 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
             <div className="mb-3 z-20 max-w-full">
               <FloatingTextToolbar
                 element={selectedText}
-                onUpdateStyle={(patch) =>
-                  updateElementStyle(deck.id, activeSlide.id, selectedText.id, patch)
+                onBeforeContinuousChange={() =>
+                  captureHistoryCheckpoint(deck.id, "Размер шрифта")
+                }
+                onUpdateStyle={(patch, recordHistory = true) =>
+                  updateElementStyle(
+                    deck.id,
+                    activeSlide.id,
+                    selectedText.id,
+                    patch,
+                    recordHistory
+                  )
                 }
                 onDelete={() => {
                   deleteElement(deck.id, activeSlide.id, selectedText.id);
@@ -318,11 +413,16 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
           }}
           onDeleteCustomTheme={deleteCustomTheme}
           onPreviewAiEdit={handlePreviewAiEdit}
-          onSaveManualVersion={(label) => saveManualVersion(deck.id, label)}
+          onSaveManualVersion={(label) => {
+            saveManualVersion(deck.id, label);
+            setNotice("Контрольная точка сохранена.");
+          }}
+          onPreviewVersion={(ver) => setPreviewVersion(ver)}
           onRestoreVersion={(verId) => {
             restoreVersion(verId);
             setNotice("Выбранная версия восстановлена.");
           }}
+          onDeleteVersion={(verId) => deleteVersion(verId)}
         />
       </div>
 
@@ -358,8 +458,18 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
             `AI-правка (${diffDraft.scope}): ${diffDraft.instruction}`
           );
           setDiffDraft(null);
-          setNotice("Изменения применены (контрольная точка сохранена).");
+          setNotice("Изменения применены. Вся операция откатывается одним Undo (Ctrl+Z).");
         }}
+      />
+
+      <VersionPreviewModal
+        version={previewVersion}
+        customThemes={customThemes}
+        onRestore={(verId) => {
+          restoreVersion(verId);
+          setNotice("Выбранная версия восстановлена.");
+        }}
+        onClose={() => setPreviewVersion(null)}
       />
 
       <PresentOverlay

@@ -14,12 +14,14 @@ import { cn } from "@/lib/utils";
 
 interface FloatingTextToolbarProps {
   element: TextElement;
-  onUpdateStyle: (patch: Partial<TextElement["style"]>) => void;
+  onBeforeContinuousChange?: () => void;
+  onUpdateStyle: (patch: Partial<TextElement["style"]>, recordHistory?: boolean) => void;
   onDelete: () => void;
 }
 
 export function FloatingTextToolbar({
   element,
+  onBeforeContinuousChange,
   onUpdateStyle,
   onDelete,
 }: FloatingTextToolbarProps) {
@@ -39,7 +41,9 @@ export function FloatingTextToolbar({
           min={12}
           max={88}
           value={style.fontSize}
-          onChange={(e) => onUpdateStyle({ fontSize: Number(e.target.value) })}
+          onPointerDown={() => onBeforeContinuousChange?.()}
+          onTouchStart={() => onBeforeContinuousChange?.()}
+          onChange={(e) => onUpdateStyle({ fontSize: Number(e.target.value) }, false)}
           aria-label="Размер шрифта"
           className="forma-slider w-24"
         />

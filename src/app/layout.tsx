@@ -12,6 +12,7 @@ import {
 } from "next/font/google";
 import { MotionConfig } from "motion/react";
 import { ThemeProvider } from "@/components/providers/theme-provider";
+import { WorkspaceHydrator } from "@/components/providers/workspace-hydrator";
 import "./globals.css";
 
 const onest = Onest({
@@ -118,6 +119,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen bg-chrome text-ink antialiased selection:bg-[var(--accent-soft)] selection:text-ink">
         <ThemeProvider>
+          <WorkspaceHydrator />
           <MotionConfig reducedMotion="user">{children}</MotionConfig>
         </ThemeProvider>
       </body>
