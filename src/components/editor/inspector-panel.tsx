@@ -62,6 +62,24 @@ function LayoutGlyph({ id }: { id: SlideLayoutId }) {
           <div className="h-1 w-6 rounded-[1px] bg-current opacity-40" />
         </div>
       );
+    case "section":
+      return (
+        <div className="flex h-full flex-col justify-center gap-1 px-2">
+          <div className="h-0.5 w-4 bg-[var(--accent-primary)]" />
+          <div className="h-1.5 w-9 rounded-[1px] bg-current opacity-80" />
+          <div className="h-1 w-6 rounded-[1px] bg-current opacity-35" />
+        </div>
+      );
+    case "text_media_left":
+      return (
+        <div className="flex h-full flex-col gap-1 p-1.5">
+          <div className="h-1 w-7 rounded-[1px] bg-current opacity-70" />
+          <div className="grid flex-1 grid-cols-12 gap-1">
+            <div className="col-span-7 rounded-[1px] bg-[var(--accent-primary)] opacity-35" />
+            <div className="col-span-5 rounded-[1px] bg-current opacity-25" />
+          </div>
+        </div>
+      );
     case "two_columns":
       return (
         <div className="flex h-full flex-col gap-1 p-1.5">
@@ -91,6 +109,54 @@ function LayoutGlyph({ id }: { id: SlideLayoutId }) {
             <div className="h-2.5 rounded-[1px] bg-[var(--accent-primary)] opacity-80" />
             <div className="h-2.5 rounded-[1px] bg-[var(--accent-primary)] opacity-80" />
             <div className="h-2.5 rounded-[1px] bg-[var(--accent-primary)] opacity-80" />
+          </div>
+        </div>
+      );
+    case "comparison":
+      return (
+        <div className="flex h-full flex-col gap-1 p-1.5">
+          <div className="h-1 w-7 rounded-[1px] bg-current opacity-70" />
+          <div className="grid flex-1 grid-cols-2 gap-1">
+            <div className="rounded-[1px] border border-current/30 bg-current/10" />
+            <div className="rounded-[1px] border border-[var(--accent-primary)]/50 bg-[var(--accent-primary)]/20" />
+          </div>
+        </div>
+      );
+    case "quote":
+      return (
+        <div className="flex h-full flex-col items-center justify-center gap-1 px-3">
+          <div className="h-2 w-10 rounded-[1px] bg-current opacity-65" />
+          <div className="h-1 w-5 rounded-[1px] bg-[var(--accent-primary)] opacity-80" />
+        </div>
+      );
+    case "timeline":
+      return (
+        <div className="flex h-full flex-col gap-1 p-1.5">
+          <div className="h-1 w-6 rounded-[1px] bg-current opacity-70" />
+          <div className="flex flex-1 items-center gap-1">
+            <div className="h-3 flex-1 rounded-[1px] bg-[var(--accent-primary)] opacity-35" />
+            <div className="h-3 flex-1 rounded-[1px] bg-[var(--accent-primary)] opacity-55" />
+            <div className="h-3 flex-1 rounded-[1px] bg-[var(--accent-primary)] opacity-80" />
+          </div>
+        </div>
+      );
+    case "chart_focus":
+      return (
+        <div className="flex h-full flex-col gap-1 p-1.5">
+          <div className="h-1 w-7 rounded-[1px] bg-current opacity-70" />
+          <div className="flex-1 rounded-[1px] bg-[var(--accent-primary)] opacity-35" />
+        </div>
+      );
+    case "metrics_and_chart":
+      return (
+        <div className="flex h-full flex-col gap-1 p-1.5">
+          <div className="h-1 w-7 rounded-[1px] bg-current opacity-70" />
+          <div className="grid flex-1 grid-cols-12 gap-1">
+            <div className="col-span-4 flex flex-col gap-0.5">
+              <div className="h-2 rounded-[1px] bg-[var(--accent-primary)] opacity-80" />
+              <div className="flex-1 rounded-[1px] bg-current opacity-20" />
+            </div>
+            <div className="col-span-8 rounded-[1px] bg-[var(--accent-primary)] opacity-35" />
           </div>
         </div>
       );

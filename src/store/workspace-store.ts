@@ -100,6 +100,13 @@ interface WorkspaceState {
     bounds: { x: number; y: number; width: number; height: number },
     label?: string
   ) => void;
+  updateElement: <T extends SlideElement>(
+    presentationId: string,
+    slideId: string,
+    elementId: string,
+    updater: (el: T) => T,
+    label?: string
+  ) => void;
   addSlide: (presentationId: string, afterIndex?: number) => Slide | null;
   duplicateSlide: (presentationId: string, slideId: string) => Slide | null;
   deleteSlide: (presentationId: string, slideId: string) => void;
@@ -570,6 +577,41 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           elements: s.elements.map((item) =>
             item.id === elementId
               ? { ...item, x: nx, y: ny, width: nw, height: nh }
+              : item
+          ),
+        };
+      }),
+    };
+
+    set((state) => ({
+      historyByDeck: pushSnapshotToHistory(state.historyByDeck, deck, label),
+      presentations: state.presentations.map((p) =>
+        p.id === presentationId ? nextDeck : p
+      ),
+    }));
+    persistAsync(() => savePresentationToDb(nextDeck));
+  },
+
+  updateElement: (
+    presentationId,
+    slideId,
+    elementId,
+    updater,
+    label = "Обновление блока"
+  ) => {
+    const deck = get().presentations.find((p) => p.id === presentationId);
+    if (!deck) return;
+
+    const nextDeck: Presentation = {
+      ...deck,
+      updatedAt: Date.now(),
+      slides: deck.slides.map((s) => {
+        if (s.id !== slideId) return s;
+        return {
+          ...s,
+          elements: s.elements.map((item) =>
+            item.id === elementId
+              ? updater(structuredClone(item) as never)
               : item
           ),
         };

@@ -12,6 +12,7 @@ export type SlideLayoutId =
   | "quote"
   | "timeline"
   | "chart_focus"
+  | "metrics_and_chart"
   | "freeform";
 
 export type ElementType = "text" | "image" | "chart" | "table" | "diagram" | "shape";

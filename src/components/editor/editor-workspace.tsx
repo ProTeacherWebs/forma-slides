@@ -9,7 +9,17 @@ import {
   analyzeSlideOverflow,
   ElementOverflowReport,
 } from "@/lib/layout/overflow-engine";
-import { ProjectVersion, Slide, TextElement } from "@/types/presentation";
+import {
+  ChartElement,
+  DiagramElement,
+  ImageElement,
+  ProjectVersion,
+  ShapeElement,
+  Slide,
+  SlideElement,
+  TableElement,
+  TextElement,
+} from "@/types/presentation";
 import { TopToolbar } from "@/components/editor/top-toolbar";
 import { SlideRail } from "@/components/editor/slide-rail";
 import { SlideRenderer } from "@/components/editor/slide-renderer";
@@ -18,6 +28,9 @@ import { FloatingElementToolbar } from "@/components/editor/floating-element-too
 import { AiScope, InspectorPanel } from "@/components/editor/inspector-panel";
 import { AiDiffPreviewModal } from "@/components/editor/ai-diff-preview-modal";
 import { VersionPreviewModal } from "@/components/editor/version-preview-modal";
+import { ChartEditorModal } from "@/components/charts/chart-editor-modal";
+import { DiagramEditorModal } from "@/components/editor/diagram-editor-modal";
+import { ImageEditorModal } from "@/components/editor/image-editor-modal";
 import { PresentOverlay } from "@/components/editor/present-overlay";
 
 export function EditorWorkspace({ presentationId }: { presentationId: string }) {
@@ -37,6 +50,7 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
   const updateElementStyle = useWorkspaceStore((s) => s.updateElementStyle);
   const updateTextContent = useWorkspaceStore((s) => s.updateTextContent);
   const updateElementBounds = useWorkspaceStore((s) => s.updateElementBounds);
+  const updateElement = useWorkspaceStore((s) => s.updateElement);
   const addSlide = useWorkspaceStore((s) => s.addSlide);
   const duplicateSlide = useWorkspaceStore((s) => s.duplicateSlide);
   const deleteSlide = useWorkspaceStore((s) => s.deleteSlide);
@@ -69,6 +83,9 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [presentOpen, setPresentOpen] = useState(false);
   const [previewVersion, setPreviewVersion] = useState<ProjectVersion | null>(null);
+  const [editingChartEl, setEditingChartEl] = useState<ChartElement | null>(null);
+  const [editingDiagramEl, setEditingDiagramEl] = useState<DiagramElement | null>(null);
+  const [editingImageEl, setEditingImageEl] = useState<ImageElement | null>(null);
   const [zoomOffset, setZoomOffset] = useState(1);
   const [baseScale, setBaseScale] = useState(0.65);
   const [notice, setNotice] = useState<string | null>(null);
@@ -109,7 +126,6 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
     return () => observer.disconnect();
   }, [hydrated, deck?.id]);
 
-  // Analyze text overflow whenever active slide or theme changes
   useEffect(() => {
     if (!activeSlide) {
       setOverflowMap({});
@@ -287,6 +303,12 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
   const effectiveScale = Math.max(0.2, baseScale * zoomOffset);
   const overflowCount = Object.keys(overflowMap).length;
 
+  const openElementEditor = (el: SlideElement) => {
+    if (el.type === "chart") setEditingChartEl(el);
+    else if (el.type === "diagram") setEditingDiagramEl(el);
+    else if (el.type === "image") setEditingImageEl(el);
+  };
+
   const handlePreviewAiEdit = (scope: AiScope, instruction: string) => {
     const targetIdx = activeSlide.index;
     const nextSlides = structuredClone(deck.slides);
@@ -355,7 +377,7 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
         onToggleInspector={() => setInspectorOpen((v) => !v)}
         onNotifyExportNotice={(fmt) =>
           setNotice(
-            `Экспорт в ${fmt} находится в разработке и станет доступен после подключения серверного модуля.`
+            `Экспорт в ${fmt} готов к подключению серверного генератора на Шаге 9 (без растровых скриншотов).`
           )
         }
       />
@@ -431,6 +453,87 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
             <div className="mb-3 z-20 max-w-full">
               <FloatingElementToolbar
                 element={activeElement}
+                theme={theme}
+                onEditChart={() => {
+                  if (activeElement.type === "chart") setEditingChartEl(activeElement);
+                }}
+                onChangeChartKind={(kind) => {
+                  if (activeElement.type !== "chart") return;
+                  updateElement<ChartElement>(
+                    deck.id,
+                    activeSlide.id,
+                    activeElement.id,
+                    (el) => ({ ...el, chartKind: kind }),
+                    "Смена типа графика"
+                  );
+                }}
+                onAddTableRow={() => {
+                  if (activeElement.type !== "table") return;
+                  updateElement<TableElement>(
+                    deck.id,
+                    activeSlide.id,
+                    activeElement.id,
+                    (el) => ({
+                      ...el,
+                      rows: [...el.rows, el.headers.map(() => "Значение")],
+                    }),
+                    "Добавление строки таблицы"
+                  );
+                }}
+                onRemoveTableRow={() => {
+                  if (activeElement.type !== "table" || activeElement.rows.length <= 1) return;
+                  updateElement<TableElement>(
+                    deck.id,
+                    activeSlide.id,
+                    activeElement.id,
+                    (el) => ({ ...el, rows: el.rows.slice(0, -1) }),
+                    "Удаление строки таблицы"
+                  );
+                }}
+                onAddTableCol={() => {
+                  if (activeElement.type !== "table") return;
+                  updateElement<TableElement>(
+                    deck.id,
+                    activeSlide.id,
+                    activeElement.id,
+                    (el) => ({
+                      ...el,
+                      headers: [...el.headers, `Колонка ${el.headers.length + 1}`],
+                      rows: el.rows.map((r) => [...r, "—"]),
+                    }),
+                    "Добавление колонки таблицы"
+                  );
+                }}
+                onRemoveTableCol={() => {
+                  if (activeElement.type !== "table" || activeElement.headers.length <= 1) return;
+                  updateElement<TableElement>(
+                    deck.id,
+                    activeSlide.id,
+                    activeElement.id,
+                    (el) => ({
+                      ...el,
+                      headers: el.headers.slice(0, -1),
+                      rows: el.rows.map((r) => r.slice(0, -1)),
+                    }),
+                    "Удаление колонки таблицы"
+                  );
+                }}
+                onEditDiagram={() => {
+                  if (activeElement.type === "diagram") setEditingDiagramEl(activeElement);
+                }}
+                onEditImage={() => {
+                  if (activeElement.type === "image") setEditingImageEl(activeElement);
+                }}
+                onUpdateShape={(patch) => {
+                  if (activeElement.type !== "shape") return;
+                  updateElement<ShapeElement>(
+                    deck.id,
+                    activeSlide.id,
+                    activeElement.id,
+                    (el) => ({ ...el, ...patch }),
+                    "Изменение фигуры"
+                  );
+                }}
                 onDuplicate={() => {
                   const cloned = duplicateElement(deck.id, activeSlide.id, activeElement.id);
                   if (cloned) setSelectedElementId(cloned.id);
@@ -480,6 +583,16 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
                 onStartEditText={(id) => setEditingElementId(id)}
                 onChangeText={(id, val) => updateTextContent(deck.id, activeSlide.id, id, val)}
                 onStopEditText={() => setEditingElementId(null)}
+                onUpdateTable={(elId, nextTable) =>
+                  updateElement<TableElement>(
+                    deck.id,
+                    activeSlide.id,
+                    elId,
+                    () => nextTable,
+                    "Редактирование таблицы"
+                  )
+                }
+                onOpenElementEditor={openElementEditor}
                 onCommitBounds={(elId, bounds) =>
                   updateElementBounds(deck.id, activeSlide.id, elId, bounds)
                 }
@@ -546,12 +659,12 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
               </button>
             </div>
             {overflowCount > 0 ? (
-              <span className="border-l border-hairline pl-3 font-medium text-[var(--status-warning)]">
-                Переполнение: <span className="font-mono">{overflowCount}</span> блок(а)
+              <span className="font-medium text-[var(--status-warning)]">
+                · Переполнение: {overflowCount} блок(а)
               </span>
             ) : (
-              <span className="hidden border-l border-hairline pl-3 text-[11px] sm:inline">
-                Клик по тексту редактирует, потяните — перемещение
+              <span className="hidden sm:inline text-[11px]">
+                · Двойной клик по графику, схеме или фото открывает редактор
               </span>
             )}
           </div>
@@ -613,8 +726,8 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
             : modelPreference === "groq"
               ? "Groq GPT"
               : diffDraft?.scope === "deck"
-                ? "Авто (Gemini Hydrogen)"
-                : "Авто (Groq GPT)"
+                ? "Auto → Gemini Hydrogen"
+                : "Auto → Groq GPT"
         }
         beforeSlide={diffDraft?.beforeSlide || activeSlide}
         afterSlide={diffDraft?.afterSlide || activeSlide}
@@ -631,6 +744,53 @@ export function EditorWorkspace({ presentationId }: { presentationId: string }) 
           setDiffDraft(null);
           setNotice("Изменения применены. Вся операция откатывается одним Undo (Ctrl+Z).");
         }}
+      />
+
+      <ChartEditorModal
+        element={editingChartEl}
+        theme={theme}
+        onSave={(nextChart) => {
+          updateElement<ChartElement>(
+            deck.id,
+            activeSlide.id,
+            nextChart.id,
+            () => nextChart,
+            "Редактирование данных диаграммы"
+          );
+          setNotice("Данные диаграммы обновлены.");
+        }}
+        onClose={() => setEditingChartEl(null)}
+      />
+
+      <DiagramEditorModal
+        element={editingDiagramEl}
+        theme={theme}
+        onSave={(nextDiagram) => {
+          updateElement<DiagramElement>(
+            deck.id,
+            activeSlide.id,
+            nextDiagram.id,
+            () => nextDiagram,
+            "Редактирование блок-схемы"
+          );
+          setNotice("Схема обновлена.");
+        }}
+        onClose={() => setEditingDiagramEl(null)}
+      />
+
+      <ImageEditorModal
+        element={editingImageEl}
+        onSave={(nextImage) => {
+          updateElement<ImageElement>(
+            deck.id,
+            activeSlide.id,
+            nextImage.id,
+            () => nextImage,
+            "Настройка изображения"
+          );
+          setNotice("Изображение обновлено.");
+        }}
+        onClose={() => setEditingImageEl(null)}
       />
 
       <VersionPreviewModal

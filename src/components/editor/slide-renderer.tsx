@@ -3,8 +3,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowsOutCardinal, Warning } from "@phosphor-icons/react";
 import {
-  ChartElement,
-  DiagramElement,
   Slide,
   SlideElement,
   SlideLayoutId,
@@ -18,6 +16,9 @@ import {
   formatTypography,
   stripNonBreakingSpaces,
 } from "@/lib/layout/typography";
+import { SlideChart } from "@/components/charts/slide-chart";
+import { SlideTable } from "@/components/editor/slide-table";
+import { SlideDiagram } from "@/components/editor/slide-diagram";
 import { cn } from "@/lib/utils";
 
 type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
@@ -56,6 +57,8 @@ interface SlideRendererProps {
   onStartEditText?: (elementId: string) => void;
   onChangeText?: (elementId: string, value: string) => void;
   onStopEditText?: () => void;
+  onUpdateTable?: (elementId: string, next: TableElement) => void;
+  onOpenElementEditor?: (element: SlideElement) => void;
   onCommitBounds?: (elementId: string, bounds: ElementBounds) => void;
   onAutoFitOverflow?: (elementId: string, fitFontSize: number) => void;
   onSplitOverflow?: (
@@ -90,380 +93,6 @@ const HANDLE_POSITIONS: Record<ResizeHandle, string> = {
   w: "top-1/2 -left-1.5 -translate-y-1/2",
 };
 
-function SlideChart({
-  element,
-  theme,
-}: {
-  element: ChartElement;
-  theme: ThemeDefinition;
-}) {
-  const colors = theme.palette.chartColors;
-  const series = element.series[0] ? element.series : [{ name: "Данные", values: [10, 20, 30] }];
-  const allValues = series.flatMap((s) => s.values);
-  const maxVal = Math.max(1, ...allValues);
-
-  if (element.chartKind === "pie" || element.chartKind === "donut") {
-    const vals = series[0].values;
-    const total = Math.max(1, vals.reduce((a, b) => a + b, 0));
-    const cx = 135;
-    const cy = 120;
-    const r = 92;
-    let currentAngle = -Math.PI / 2;
-
-    const slices = vals.map((v, idx) => {
-      const sliceAngle = (v / total) * Math.PI * 2;
-      const startAngle = currentAngle;
-      const endAngle = currentAngle + sliceAngle;
-      currentAngle = endAngle;
-      const x1 = cx + r * Math.cos(startAngle);
-      const y1 = cy + r * Math.sin(startAngle);
-      const x2 = cx + r * Math.cos(endAngle);
-      const y2 = cy + r * Math.sin(endAngle);
-      const largeArc = sliceAngle > Math.PI ? 1 : 0;
-      const d = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${largeArc} 1 ${x2} ${y2} Z`;
-      return {
-        d,
-        color: colors[idx % colors.length],
-        label: element.categories[idx] || `#${idx + 1}`,
-        pct: Math.round((v / total) * 100),
-      };
-    });
-
-    return (
-      <div
-        className="flex h-full w-full flex-col justify-between p-5"
-        style={{
-          backgroundColor: theme.palette.surface,
-          borderRadius: theme.geometry.cardRadius,
-          border: `${theme.geometry.cardBorderWidth}px solid ${theme.palette.border}`,
-        }}
-      >
-        <div
-          className="text-[18px] font-semibold"
-          style={{ fontFamily: theme.typography.displayFontVar, color: theme.palette.textPrimary }}
-        >
-          {element.title}
-        </div>
-        <div className="flex flex-1 items-center gap-6">
-          <svg viewBox="0 0 270 240" className="h-full max-h-[260px] w-[260px] shrink-0">
-            {slices.map((s, idx) => (
-              <path key={idx} d={s.d} fill={s.color} />
-            ))}
-            {element.chartKind === "donut" && (
-              <circle cx={cx} cy={cy} r={48} fill={theme.palette.surface} />
-            )}
-          </svg>
-          {element.showLegend && (
-            <div className="flex flex-1 flex-col gap-2.5">
-              {slices.map((s, idx) => (
-                <div key={idx} className="flex items-center justify-between text-[15px]">
-                  <span className="flex items-center gap-2" style={{ color: theme.palette.textPrimary }}>
-                    <span
-                      className="inline-block h-3 w-3 rounded-[2px]"
-                      style={{ backgroundColor: s.color }}
-                    />
-                    <span style={{ fontFamily: theme.typography.bodyFontVar }}>{s.label}</span>
-                  </span>
-                  <span
-                    className="font-mono text-[14px]"
-                    style={{ color: theme.palette.textSecondary }}
-                  >
-                    {s.pct}%
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  const chartW = 500;
-  const chartH = 220;
-  const padL = 36;
-  const padB = 34;
-  const plotW = chartW - padL - 16;
-  const plotH = chartH - padB - 22;
-  const cats = element.categories;
-
-  return (
-    <div
-      className="flex h-full w-full flex-col justify-between p-5"
-      style={{
-        backgroundColor: theme.palette.surface,
-        borderRadius: theme.geometry.cardRadius,
-        border: `${theme.geometry.cardBorderWidth}px solid ${theme.palette.border}`,
-      }}
-    >
-      <div className="flex items-center justify-between gap-4">
-        <div
-          className="text-[18px] font-semibold"
-          style={{ fontFamily: theme.typography.displayFontVar, color: theme.palette.textPrimary }}
-        >
-          {element.title}
-        </div>
-        {element.showLegend && (
-          <div className="flex items-center gap-3 text-[13px]">
-            {series.map((s, idx) => (
-              <span
-                key={s.name}
-                className="inline-flex items-center gap-1.5"
-                style={{ color: theme.palette.textSecondary }}
-              >
-                <span
-                  className="inline-block h-2.5 w-2.5 rounded-[2px]"
-                  style={{ backgroundColor: s.color || colors[idx % colors.length] }}
-                />
-                {s.name}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <svg viewBox={`0 0 ${chartW} ${chartH}`} className="mt-2 h-full w-full">
-        {[0, 0.25, 0.5, 0.75, 1].map((step) => {
-          const y = 22 + plotH * (1 - step);
-          return (
-            <g key={step}>
-              <line
-                x1={padL}
-                y1={y}
-                x2={chartW - 16}
-                y2={y}
-                stroke={theme.palette.border}
-                strokeWidth="1"
-              />
-              <text
-                x={padL - 8}
-                y={y + 4}
-                textAnchor="end"
-                fontSize="11"
-                fill={theme.palette.textSecondary}
-                fontFamily="monospace"
-              >
-                {Math.round(maxVal * step)}
-              </text>
-            </g>
-          );
-        })}
-
-        {element.chartKind === "line" || element.chartKind === "area" ? (
-          series.map((s, sIdx) => {
-            const color = s.color || colors[sIdx % colors.length];
-            const pts = cats.map((_, cIdx) => {
-              const val = s.values[cIdx] ?? 0;
-              const x = padL + (cIdx / Math.max(1, cats.length - 1)) * plotW;
-              const y = 22 + plotH - (val / maxVal) * plotH;
-              return { x, y, val };
-            });
-            const poly = pts.map((p) => `${p.x},${p.y}`).join(" ");
-            return (
-              <g key={sIdx}>
-                {element.chartKind === "area" && pts.length > 1 && (
-                  <polygon
-                    points={`${pts[0].x},${22 + plotH} ${poly} ${pts[pts.length - 1].x},${22 + plotH}`}
-                    fill={color}
-                    fillOpacity="0.16"
-                  />
-                )}
-                <polyline fill="none" stroke={color} strokeWidth="3" points={poly} />
-                {pts.map((p, idx) => (
-                  <circle key={idx} cx={p.x} cy={p.y} r="4.5" fill={color} />
-                ))}
-              </g>
-            );
-          })
-        ) : (
-          cats.map((_, cIdx) => {
-            const groupW = plotW / Math.max(1, cats.length);
-            const barGap = 4;
-            const barW = Math.max(10, (groupW - 18 - barGap * (series.length - 1)) / series.length);
-            const groupX = padL + cIdx * groupW + 9;
-            return (
-              <g key={cIdx}>
-                {series.map((s, sIdx) => {
-                  const val = s.values[cIdx] ?? 0;
-                  const h = (val / maxVal) * plotH;
-                  const x = groupX + sIdx * (barW + barGap);
-                  const y = 22 + plotH - h;
-                  const color = s.color || colors[sIdx % colors.length];
-                  return (
-                    <g key={sIdx}>
-                      <rect
-                        x={x}
-                        y={y}
-                        width={barW}
-                        height={h}
-                        rx={Math.min(4, theme.geometry.cardRadius)}
-                        fill={color}
-                      />
-                      {element.showValues && (
-                        <text
-                          x={x + barW / 2}
-                          y={y - 6}
-                          textAnchor="middle"
-                          fontSize="11"
-                          fill={theme.palette.textPrimary}
-                          fontFamily="monospace"
-                        >
-                          {val}
-                        </text>
-                      )}
-                    </g>
-                  );
-                })}
-              </g>
-            );
-          })
-        )}
-
-        {cats.map((cat, idx) => {
-          const groupW = plotW / Math.max(1, cats.length);
-          const x =
-            element.chartKind === "line" || element.chartKind === "area"
-              ? padL + (idx / Math.max(1, cats.length - 1)) * plotW
-              : padL + idx * groupW + groupW / 2;
-          return (
-            <text
-              key={idx}
-              x={x}
-              y={chartH - 10}
-              textAnchor="middle"
-              fontSize="12"
-              fill={theme.palette.textSecondary}
-            >
-              {cat}
-            </text>
-          );
-        })}
-      </svg>
-    </div>
-  );
-}
-
-function SlideTable({
-  element,
-  theme,
-}: {
-  element: TableElement;
-  theme: ThemeDefinition;
-}) {
-  return (
-    <div
-      className="h-full w-full overflow-hidden"
-      style={{
-        backgroundColor: theme.palette.surface,
-        borderRadius: theme.geometry.cardRadius,
-        border: `${theme.geometry.cardBorderWidth}px solid ${theme.palette.border}`,
-        fontFamily: theme.typography.bodyFontVar,
-      }}
-    >
-      <table className="h-full w-full border-collapse text-left text-[17px]">
-        <thead>
-          <tr
-            style={{
-              backgroundColor: element.headerBgColor || theme.palette.accent,
-              color: element.headerTextColor || theme.palette.accentContrast,
-            }}
-          >
-            {element.headers.map((h, idx) => (
-              <th
-                key={idx}
-                className="px-4 py-3 font-semibold"
-                style={{ fontFamily: theme.typography.displayFontVar }}
-              >
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {element.rows.map((row, rIdx) => (
-            <tr
-              key={rIdx}
-              style={{
-                borderTop: `1px solid ${theme.palette.border}`,
-                color: theme.palette.textPrimary,
-              }}
-            >
-              {row.map((cell, cIdx) => (
-                <td key={cIdx} className="px-4 py-3">
-                  {cell}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function SlideDiagram({
-  element,
-  theme,
-}: {
-  element: DiagramElement;
-  theme: ThemeDefinition;
-}) {
-  return (
-    <div className="grid h-full w-full grid-cols-3 items-stretch gap-5">
-      {element.nodes.map((node, idx) => (
-        <div
-          key={node.id}
-          className="relative flex flex-col justify-between p-6"
-          style={{
-            backgroundColor: theme.palette.surface,
-            borderRadius: theme.geometry.cardRadius,
-            border: `${theme.geometry.cardBorderWidth}px solid ${theme.palette.border}`,
-          }}
-        >
-          <div className="flex items-center justify-between">
-            <span
-              className="font-mono text-[14px] font-semibold"
-              style={{ color: theme.palette.accent }}
-            >
-              0{idx + 1}
-            </span>
-            {idx < element.nodes.length - 1 && (
-              <span
-                className="text-[14px]"
-                style={{ color: theme.palette.textSecondary }}
-              >
-                →
-              </span>
-            )}
-          </div>
-          <div className="mt-4">
-            <div
-              className="text-[24px] font-bold leading-tight"
-              style={{
-                fontFamily: theme.typography.displayFontVar,
-                color: theme.palette.textPrimary,
-              }}
-            >
-              {node.title}
-            </div>
-            {node.subtitle && (
-              <p
-                className="mt-3 text-[17px] leading-snug"
-                style={{
-                  fontFamily: theme.typography.bodyFontVar,
-                  color: theme.palette.textSecondary,
-                }}
-              >
-                {node.subtitle}
-              </p>
-            )}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function EditableTextBlock({
   element,
   theme,
@@ -485,7 +114,6 @@ function EditableTextBlock({
     node.innerText = element.content;
     node.focus();
 
-    // Place caret at the end on initial click
     try {
       const range = document.createRange();
       range.selectNodeContents(node);
@@ -494,7 +122,7 @@ function EditableTextBlock({
       sel?.removeAllRanges();
       sel?.addRange(range);
     } catch {
-      // Ignore selection API errors in headless/restricted DOM
+      // Ignore selection API errors in restricted DOM
     }
   }, [isEditing, element.id, element.content]);
 
@@ -573,15 +201,21 @@ function EditableTextBlock({
 function RenderElement({
   element,
   theme,
+  interactive,
+  isSelected,
   isEditing,
   onChangeText,
   onStopEdit,
+  onUpdateTable,
 }: {
   element: SlideElement;
   theme: ThemeDefinition;
+  interactive: boolean;
+  isSelected: boolean;
   isEditing: boolean;
   onChangeText?: (value: string) => void;
   onStopEdit?: () => void;
+  onUpdateTable?: (next: TableElement) => void;
 }) {
   if (element.type === "text") {
     return (
@@ -596,11 +230,19 @@ function RenderElement({
   }
 
   if (element.type === "chart") {
-    return <SlideChart element={element} theme={theme} />;
+    return <SlideChart element={element} theme={theme} interactive={interactive} />;
   }
 
   if (element.type === "table") {
-    return <SlideTable element={element} theme={theme} />;
+    return (
+      <SlideTable
+        element={element}
+        theme={theme}
+        interactive={interactive}
+        isSelected={isSelected}
+        onUpdateTable={onUpdateTable}
+      />
+    );
   }
 
   if (element.type === "diagram") {
@@ -733,6 +375,8 @@ export function SlideRenderer({
   onStartEditText,
   onChangeText,
   onStopEditText,
+  onUpdateTable,
+  onOpenElementEditor,
   onCommitBounds,
   onAutoFitOverflow,
   onSplitOverflow,
@@ -829,7 +473,6 @@ export function SlideRenderer({
       if (op && op.moved && draft && draft.elementId === op.elementId) {
         onCommitBounds?.(op.elementId, draft.bounds);
       } else if (op && !op.moved && op.mode === "drag") {
-        // Click without drag: select element and start inline text edit directly
         const clicked = slide.elements.find((el) => el.id === op.elementId);
         onSelectElement?.(op.elementId);
         if (clicked?.type === "text") {
@@ -883,10 +526,7 @@ export function SlideRenderer({
 
   return (
     <div
-      className={cn(
-        "relative h-[720px] w-[1280px] overflow-hidden",
-        interactive ? "select-none" : "select-none"
-      )}
+      className="relative h-[720px] w-[1280px] overflow-hidden select-none"
       style={{ backgroundColor: slide.backgroundColor || theme.palette.background }}
       onPointerDown={(e) => {
         if (!interactive) return;
@@ -958,6 +598,13 @@ export function SlideRenderer({
               if (!interactive || isEditing) return;
               startOp(e, "drag", el);
             }}
+            onDoubleClick={(e) => {
+              if (!interactive) return;
+              e.stopPropagation();
+              if (el.type === "chart" || el.type === "diagram" || el.type === "image") {
+                onOpenElementEditor?.(el);
+              }
+            }}
             onClick={(e) => {
               if (!interactive) return;
               e.stopPropagation();
@@ -977,8 +624,8 @@ export function SlideRenderer({
               zIndex: isSelected ? Math.max(el.zIndex, 30) : el.zIndex,
             }}
           >
-            {/* Dedicated drag handle for active editing text block */}
-            {isSelected && el.type === "text" && (
+            {/* Dedicated drag handle for active text or inline table */}
+            {isSelected && (el.type === "text" || el.type === "table") && (
               <div
                 onPointerDown={(e) => startOp(e, "drag", el)}
                 title="Перетащить блок"
@@ -999,6 +646,8 @@ export function SlideRenderer({
             <RenderElement
               element={el}
               theme={theme}
+              interactive={interactive}
+              isSelected={isSelected}
               isEditing={isEditing}
               onChangeText={
                 interactive && el.type === "text"
@@ -1006,6 +655,11 @@ export function SlideRenderer({
                   : undefined
               }
               onStopEdit={onStopEditText}
+              onUpdateTable={
+                interactive && el.type === "table"
+                  ? (next) => onUpdateTable?.(el.id, next)
+                  : undefined
+              }
             />
 
             {/* 8-point resize handles */}

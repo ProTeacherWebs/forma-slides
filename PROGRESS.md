@@ -1,34 +1,35 @@
 # PROGRESS.md — Состояние проекта «Forma»
 
-> Файл используется для фиксации прогресса, архитектурных решений и контекста между этапами (включая правило сохранения состояния при достижении 60% контекста и выполнении `/compact`).
+> Файл используется для фиксации прогресса, архитектурных решений и контекста между этапами (правило 60% контекста + команда `/compact`).
 
 ---
 
-## Текущий статус
-- **Завершён Шаг 3:** Реализован интерактивный визуальный редактор:
-  - прямое редактирование текста по клику на слайде (`contentEditable` без отдельных форм);
-  - расширенная плавающая панель форматирования (`FloatingTextToolbar` с ползунком `10–96px`, B/I/U, списками `bullet`/`numbered`, выравниванием, свотчами цветов темы и пикером, слоями и дублированием) + `FloatingElementToolbar` для не-текстовых элементов;
-  - Drag & Drop и 8-точечный Resize на Pointer Events с магнитной привязкой (`7px`) и кобальтовыми направляющими + Drag & Drop слайдов в левой ленте;
-  - движок типографики (`typography.ts` — запрет висячих одиночных букв и предлогов) и движок контроля переполнения (`overflow-engine.ts` — автоподгонка шрифта, смена макета, перенос на новый слайд).
-- **Проверенные команды (Шаг 3):** `npm.cmd run lint`, `npx.cmd tsc --noEmit`, `npm.cmd run build` (0 ошибок/предупреждений).
-- **Следующий шаг:** **Шаг 4** — Умные макеты (10+ шаблонов + reflow), интерактивные чарты с редактором табличных данных, редактируемые таблицы, блок-схемы, загрузка изображений и доработка Present Mode (ожидает подтверждения пользователя).
+## Текущий статус (после Шага 4)
+- **Завершены Шаги 1–4:**
+  - **Шаг 1 (UI-First):** Next.js 15 + Tailwind v4, дизайн-система `DESIGN.md`, 14 локальных `.ttf` шрифтов с кириллицей в `public/fonts/`, главный экран (`/`) и трёхпанельный редактор (`/editor/[id]`), репозиторий на GitHub (`ProTeacherWebs/forma-slides`).
+  - **Шаг 2 (Persistence & History):** Dexie (`FormaSlidesDB` в IndexedDB: `presentations`, `customThemes`, `projectVersions`, `activityHistory`), UI-настройки в `localStorage`, фильтры/сортировка проектов, журнал истории, предпросмотр версий и стек `Undo / Redo` (до 50 шагов, `Ctrl+Z` / `Ctrl+Y`).
+  - **Шаг 3 (Canvas & Typography):** прямое inline-редактирование текста по клику, `FloatingTextToolbar` с ползунком `10–96px`, B/I/U, списками и цветами, Drag & Drop и 8-точечный Resize на Pointer Events с магнитными направляющими, `typography.ts` (неразрывные пробелы, запрет висячей буквы) и `overflow-engine.ts` (автоподгонка шрифта, смена макета, перенос на новый слайд).
+  - **Шаг 4 (Layouts, Charts, Tables, Diagrams, Present):** 12 умных макетов с сохранением визуальных данных при `reflowSlideToLayout`, интерактивные SVG-чарты (`SlideChart` с hover-tooltip) + `ChartEditorModal`, inline-редактируемые таблицы (`SlideTable` + быстрые +/- строки и колонки), 3 типа блок-схем (`process_steps`, `hierarchy`, `cycle` + `DiagramEditorModal`), загрузчик/сжатие изображений (`ImageEditorModal`), настройка фигур (`FloatingElementToolbar`) и улучшенный `PresentOverlay` (Fullscreen API, прогресс-бар, авто-скрытие панели, клик-навигация).
+- **Проверенные команды (Шаг 4):** `npm.cmd run lint`, `npx.cmd tsc --noEmit`, `npm.cmd run build` (0 ошибок и 0 предупреждений).
+- **Следующий шаг:** **Шаг 5** — Стили оформления: полноценная перестройка композиции и типографики для 5 встроенных тем, мгновенное переключение с проверкой переполнения, WCAG AA проверка контраста (`contrast-checker.ts`) и генерация/сохранение/удаление пользовательских стилей.
 
 ---
 
-## Карта ключевых файлов (Шаги 1–3)
-- Конфигурация: `package.json`, `tsconfig.json`, `next.config.ts`, `postcss.config.mjs`, `eslint.config.mjs`, `.env.example`, `public/fonts/*.ttf`
-- Движки вёрстки и типографики: `src/lib/layout/typography.ts`, `src/lib/layout/overflow-engine.ts`, `src/lib/layout/layout-catalog.ts`
-- Хранилище и настройки: `src/lib/db/forma-db.ts`, `src/lib/storage/ui-prefs.ts`, `src/components/providers/workspace-hydrator.tsx`, `src/store/workspace-store.ts`
-- Главный экран: `src/app/page.tsx`, `src/components/home/home-header.tsx`, `src/components/home/creator-panel.tsx`, `src/components/home/project-grid.tsx`, `src/components/home/history-panel.tsx`
-- Редактор: `src/app/editor/[id]/page.tsx`, `src/components/editor/editor-workspace.tsx`, `src/components/editor/slide-renderer.tsx`, `src/components/editor/top-toolbar.tsx`, `src/components/editor/slide-rail.tsx`, `src/components/editor/floating-text-toolbar.tsx`, `src/components/editor/floating-element-toolbar.tsx`, `src/components/editor/inspector-panel.tsx`, `src/components/editor/ai-diff-preview-modal.tsx`, `src/components/editor/version-preview-modal.tsx`, `src/components/editor/present-overlay.tsx`
+## Карта ключевых файлов проекта
+- **Конфигурация и шрифты:** `package.json`, `tsconfig.json`, `next.config.ts` (`serverExternalPackages: ["pdfkit"]`), `postcss.config.mjs`, `eslint.config.mjs`, `.env.example`, `public/fonts/*.ttf` (14 файлов)
+- **Типы и стор:** `src/types/presentation.ts`, `src/store/workspace-store.ts`, `src/lib/db/forma-db.ts`, `src/lib/storage/ui-prefs.ts`, `src/components/providers/workspace-hydrator.tsx`, `src/components/providers/theme-provider.tsx`
+- **Вёрстка и темы:** `src/lib/layout/typography.ts`, `src/lib/layout/overflow-engine.ts`, `src/lib/layout/layout-catalog.ts` (12 макетов), `src/lib/themes/builtin-themes.ts` (5 тем)
+- **Главный экран:** `src/app/page.tsx`, `src/components/home/home-header.tsx`, `src/components/home/creator-panel.tsx`, `src/components/home/project-grid.tsx`, `src/components/home/history-panel.tsx`, `src/components/ui/brand-mark.tsx`, `src/components/ui/model-switcher.tsx`
+- **Редактор:** `src/app/editor/[id]/page.tsx`, `src/components/editor/editor-workspace.tsx`, `src/components/editor/slide-renderer.tsx`, `src/components/editor/top-toolbar.tsx`, `src/components/editor/slide-rail.tsx`, `src/components/editor/floating-text-toolbar.tsx`, `src/components/editor/floating-element-toolbar.tsx`, `src/components/editor/inspector-panel.tsx`, `src/components/editor/slide-table.tsx`, `src/components/editor/slide-diagram.tsx`, `src/components/editor/diagram-editor-modal.tsx`, `src/components/editor/image-editor-modal.tsx`, `src/components/editor/ai-diff-preview-modal.tsx`, `src/components/editor/version-preview-modal.tsx`, `src/components/editor/present-overlay.tsx`
+- **Чарты:** `src/components/charts/slide-chart.tsx`, `src/components/charts/chart-editor-modal.tsx`
 
 ---
 
-## Принятые ключевые решения
-1. **Прямое редактирование + Drag & Drop:** Клик без смещения (`< 4px`) по текстовому блоку сразу открывает `contentEditable` на холсте; зажатие `>= 4px` или ручка «Переместить» двигает блок по сетке `1280×720` с учётом текущего `scale` холста.
-2. **Типографика:** При отображении и расчёте переноса используется `formatTypography` (`\u00A0` после коротких предлогов/союзов и перед последним коротким словом), а при сохранении после `contentEditable` неразрывные пробелы очищаются обратно в обычные.
-3. **Контроль переполнения:** Потеря места вычисляется на клиенте через скрытый DOM-измеритель (`measureTextHeightDom`) с точными метриками шрифта, предлагая уменьшение шрифта, более просторный макет или перенос остатка на новый слайд с одним шагом Undo.
-4. **Окружение Windows:** Для npm/npx в PowerShell используются `npm.cmd` и `npx.cmd`.
+## Важные технические заметки для следующих шагов (после `/compact`)
+1. **Окружение Windows:** в PowerShell использовать строго `npm.cmd` и `npx.cmd` (`npm.ps1` заблокирован ExecutionPolicy). Перед `next build` останавливать фоновый `next dev`, чтобы избежать блокировки `.next`.
+2. **Единая сетка слайда:** `1280×720` (`16:9`).
+3. **Ключи `.env` (для Шага 6 и 8):** `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-4-hydrogen`, `GROQ_API_KEY`, `GROQ_BASE_URL=https://api.groq.com/openai/v1`, `GROQ_MODEL=openai/gpt-oss-120b`.
+4. **Обязательные требования экспорта (Шаг 9):** никакого растра/скриншотов; PDF — векторный (`pdfkit`, `960×540 pt`, локальные `.ttf` из `public/fonts/`); PPTX — `pptxgenjs` (`LAYOUT_WIDE`) с нативными редактируемыми текстами, таблицами и диаграммами (`addChart`).
 
 ---
 
@@ -37,7 +38,7 @@
 - [x] **Шаг 1:** Визуальный фундамент, дизайн-система и прототипы экранов (UI-First) + push на GitHub
 - [x] **Шаг 2:** Локальное хранилище (IndexedDB), управление проектами и история версий
 - [x] **Шаг 3:** Визуальный редактор холста, Drag & Drop, переполнение и типографика
-- [ ] **Шаг 4:** Умные макеты, интерактивные чарты, таблицы, схемы и Present Mode
+- [x] **Шаг 4:** Умные макеты, интерактивные чарты, таблицы, схемы и Present Mode
 - [ ] **Шаг 5:** Стили оформления: 5 встроенных тем и генератор кастомных стилей
 - [ ] **Шаг 6:** Мульти-LLM бэкенд (Gemini Hydrogen + Groq GPT) и SSE-стриминг
 - [ ] **Шаг 7:** Создание из материалов и выделенный модуль импорта PPTX
@@ -51,4 +52,5 @@
 - `02742ba` — docs: add DESIGN, PRD, SPEC, TASKS and PROGRESS for Forma
 - `4b9121d` — feat(step-1): initialize Next.js 15 app, anti-slop design system and visual UI prototype
 - `4622259` — feat(step-2): add IndexedDB persistence with Dexie, project history, version preview and Undo/Redo stack
-- *(Шаг 3 будет записан после коммита)*
+- `cf66532` — feat(step-3): add inline text editing, font slider toolbar, pointer Drag & Drop/Resize, typography and overflow engine
+- *(Шаг 4 будет записан после коммита)*
