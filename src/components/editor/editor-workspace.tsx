@@ -1,0 +1,374 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { MagnifyingGlassMinus, MagnifyingGlassPlus } from "@phosphor-icons/react";
+import { useWorkspaceStore } from "@/store/workspace-store";
+import { BUILTIN_THEMES, resolveTheme } from "@/lib/themes/builtin-themes";
+import { Slide, TextElement } from "@/types/presentation";
+import { TopToolbar } from "@/components/editor/top-toolbar";
+import { SlideRail } from "@/components/editor/slide-rail";
+import { SlideRenderer } from "@/components/editor/slide-renderer";
+import { FloatingTextToolbar } from "@/components/editor/floating-text-toolbar";
+import { AiScope, InspectorPanel } from "@/components/editor/inspector-panel";
+import { AiDiffPreviewModal } from "@/components/editor/ai-diff-preview-modal";
+import { PresentOverlay } from "@/components/editor/present-overlay";
+
+export function EditorWorkspace({ presentationId }: { presentationId: string }) {
+  const presentations = useWorkspaceStore((s) => s.presentations);
+  const customThemes = useWorkspaceStore((s) => s.customThemes);
+  const allVersions = useWorkspaceStore((s) => s.versions);
+  const modelPreference = useWorkspaceStore((s) => s.modelPreference);
+  const setModelPreference = useWorkspaceStore((s) => s.setModelPreference);
+  const renamePresentation = useWorkspaceStore((s) => s.renamePresentation);
+  const setPresentationTheme = useWorkspaceStore((s) => s.setPresentationTheme);
+  const applySlideLayout = useWorkspaceStore((s) => s.applySlideLayout);
+  const updateElementStyle = useWorkspaceStore((s) => s.updateElementStyle);
+  const updateTextContent = useWorkspaceStore((s) => s.updateTextContent);
+  const addSlide = useWorkspaceStore((s) => s.addSlide);
+  const duplicateSlide = useWorkspaceStore((s) => s.duplicateSlide);
+  const deleteSlide = useWorkspaceStore((s) => s.deleteSlide);
+  const moveSlide = useWorkspaceStore((s) => s.moveSlide);
+  const addElement = useWorkspaceStore((s) => s.addElement);
+  const deleteElement = useWorkspaceStore((s) => s.deleteElement);
+  const addCustomTheme = useWorkspaceStore((s) => s.addCustomTheme);
+  const deleteCustomTheme = useWorkspaceStore((s) => s.deleteCustomTheme);
+  const saveManualVersion = useWorkspaceStore((s) => s.saveManualVersion);
+  const restoreVersion = useWorkspaceStore((s) => s.restoreVersion);
+  const replaceSlidesWithLog = useWorkspaceStore((s) => s.replaceSlidesWithLog);
+
+  const deck = presentations.find((p) => p.id === presentationId);
+
+  const [activeSlideId, setActiveSlideId] = useState<string>("");
+  const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
+  const [editingElementId, setEditingElementId] = useState<string | null>(null);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [presentOpen, setPresentOpen] = useState(false);
+  const [zoomOffset, setZoomOffset] = useState(1);
+  const [baseScale, setBaseScale] = useState(0.65);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [diffDraft, setDiffDraft] = useState<{
+    instruction: string;
+    scope: AiScope;
+    beforeSlide: Slide;
+    afterSlide: Slide;
+    nextSlides: Slide[];
+  } | null>(null);
+
+  const stageRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (deck && (!activeSlideId || !deck.slides.some((s) => s.id === activeSlideId))) {
+      setActiveSlideId(deck.slides[0]?.id || "");
+    }
+  }, [deck, activeSlideId]);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const recalc = () => {
+      const availW = Math.max(280, el.clientWidth - 48);
+      const availH = Math.max(180, el.clientHeight - 72);
+      setBaseScale(Math.min(availW / 1280, availH / 720, 0.95));
+    };
+    recalc();
+    const observer = new ResizeObserver(recalc);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 3500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  if (!deck) {
+    return (
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-chrome p-6 text-center">
+        <h1 className="text-lg font-semibold text-ink">Презентация не найдена</h1>
+        <p className="mt-1 text-sm text-muted">
+          Возможно, проект был удалён или ещё не сохранён в локальном хранилище.
+        </p>
+        <Link
+          href="/"
+          className="mt-4 inline-flex h-10 items-center rounded-[6px] bg-[var(--accent-primary)] px-4 text-sm font-medium text-white"
+        >
+          Вернуться на главную
+        </Link>
+      </div>
+    );
+  }
+
+  const allThemes = [...customThemes, ...BUILTIN_THEMES];
+  const theme = resolveTheme(deck.themeId, customThemes);
+  const activeSlide = deck.slides.find((s) => s.id === activeSlideId) || deck.slides[0];
+  const activeElement = activeSlide.elements.find((e) => e.id === selectedElementId) || null;
+  const selectedText = activeElement?.type === "text" ? (activeElement as TextElement) : null;
+  const deckVersions = allVersions.filter((v) => v.presentationId === deck.id);
+  const effectiveScale = Math.max(0.2, baseScale * zoomOffset);
+
+  const handlePreviewAiEdit = (scope: AiScope, instruction: string) => {
+    const targetIdx = activeSlide.index;
+    const nextSlides = structuredClone(deck.slides);
+    const shouldTranslate = /англий|english|translate/i.test(instruction);
+    const shouldShorten = /сократ|кратк|сжат/i.test(instruction);
+
+    const mutateSlide = (s: Slide): Slide => ({
+      ...s,
+      elements: s.elements.map((el) => {
+        if (el.type !== "text") return el;
+        if (scope === "block" && el.id !== selectedElementId) return el;
+        let nextContent = el.content;
+        if (shouldTranslate) {
+          nextContent =
+            el.role === "title"
+              ? `Updated Slide ${s.index + 1}: Strategic Summary`
+              : "Concise English formulation prepared by AI preview.";
+        } else if (shouldShorten) {
+          const words = el.content.split(/\s+/);
+          nextContent = words.slice(0, Math.max(4, Math.ceil(words.length * 0.65))).join(" ");
+        } else {
+          nextContent = `${el.content}\n(Уточнено: ${instruction.slice(0, 45)})`;
+        }
+        return { ...el, content: nextContent };
+      }),
+    });
+
+    if (scope === "deck") {
+      for (let i = 0; i < nextSlides.length; i++) {
+        nextSlides[i] = mutateSlide(nextSlides[i]);
+      }
+    } else {
+      nextSlides[targetIdx] = mutateSlide(nextSlides[targetIdx]);
+    }
+
+    setDiffDraft({
+      instruction,
+      scope,
+      beforeSlide: activeSlide,
+      afterSlide: nextSlides[targetIdx],
+      nextSlides,
+    });
+  };
+
+  return (
+    <div className="flex h-[100dvh] flex-col overflow-hidden bg-chrome">
+      <TopToolbar
+        title={deck.title}
+        onRename={(next) => renamePresentation(deck.id, next)}
+        modelPreference={modelPreference}
+        onChangeModel={setModelPreference}
+        onAddElement={(type) => {
+          const created = addElement(deck.id, activeSlide.id, type);
+          if (created) setSelectedElementId(created.id);
+        }}
+        onPresent={() => setPresentOpen(true)}
+        onToggleInspector={() => setInspectorOpen((v) => !v)}
+        onNotifyExportNotice={(fmt) =>
+          setNotice(
+            `Экспорт в ${fmt} готов к подключению серверного генератора на Шаге 9 (без растровых скриншотов).`
+          )
+        }
+      />
+
+      <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
+        <SlideRail
+          slides={deck.slides}
+          activeSlideId={activeSlide.id}
+          theme={theme}
+          onSelectSlide={(id) => {
+            setActiveSlideId(id);
+            setSelectedElementId(null);
+            setEditingElementId(null);
+          }}
+          onAddSlide={() => {
+            const added = addSlide(deck.id, activeSlide.index);
+            if (added) setActiveSlideId(added.id);
+          }}
+          onDuplicateSlide={(id) => {
+            const cloned = duplicateSlide(deck.id, id);
+            if (cloned) setActiveSlideId(cloned.id);
+          }}
+          onDeleteSlide={(id) => deleteSlide(deck.id, id)}
+          onMoveSlide={(from, to) => moveSlide(deck.id, from, to)}
+        />
+
+        {/* Center canvas */}
+        <main
+          ref={stageRef}
+          onClick={() => {
+            setSelectedElementId(null);
+            setEditingElementId(null);
+          }}
+          className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-auto bg-recess p-4"
+        >
+          {selectedText && (
+            <div className="mb-3 z-20 max-w-full">
+              <FloatingTextToolbar
+                element={selectedText}
+                onUpdateStyle={(patch) =>
+                  updateElementStyle(deck.id, activeSlide.id, selectedText.id, patch)
+                }
+                onDelete={() => {
+                  deleteElement(deck.id, activeSlide.id, selectedText.id);
+                  setSelectedElementId(null);
+                }}
+              />
+            </div>
+          )}
+
+          <div
+            className="overflow-hidden rounded-[8px] border border-hairline bg-surface"
+            style={{
+              width: 1280 * effectiveScale,
+              height: 720 * effectiveScale,
+              boxShadow: "var(--shadow-floating)",
+            }}
+          >
+            <div
+              className="origin-top-left"
+              style={{
+                width: 1280,
+                height: 720,
+                transform: `scale(${effectiveScale})`,
+              }}
+            >
+              <SlideRenderer
+                slide={activeSlide}
+                theme={theme}
+                interactive
+                selectedElementId={selectedElementId}
+                editingElementId={editingElementId}
+                onSelectElement={(id) => {
+                  setSelectedElementId(id);
+                  if (id !== editingElementId) setEditingElementId(null);
+                }}
+                onStartEditText={(id) => setEditingElementId(id)}
+                onChangeText={(id, val) => updateTextContent(deck.id, activeSlide.id, id, val)}
+                onStopEditText={() => setEditingElementId(null)}
+              />
+            </div>
+          </div>
+
+          {/* Bottom status bar */}
+          <div className="mt-3 flex items-center gap-3 rounded-[6px] border border-hairline bg-surface px-3 py-1 text-xs text-muted">
+            <span className="font-mono">
+              Слайд {activeSlide.index + 1} / {deck.slides.length}
+            </span>
+            <span className="h-3 w-px bg-hairline" />
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                aria-label="Уменьшить масштаб"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setZoomOffset((z) => Math.max(0.5, Number((z - 0.1).toFixed(2))));
+                }}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] hover:bg-recess hover:text-ink cursor-pointer"
+              >
+                <MagnifyingGlassMinus size={13} />
+              </button>
+              <span className="w-11 text-center font-mono text-[11px] text-ink">
+                {Math.round(effectiveScale * 100)}%
+              </span>
+              <button
+                type="button"
+                aria-label="Увеличить масштаб"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setZoomOffset((z) => Math.min(1.5, Number((z + 0.1).toFixed(2))));
+                }}
+                className="inline-flex h-6 w-6 items-center justify-center rounded-[4px] hover:bg-recess hover:text-ink cursor-pointer"
+              >
+                <MagnifyingGlassPlus size={13} />
+              </button>
+            </div>
+            <span className="hidden sm:inline text-[11px]">
+              · Двойной клик по тексту для редактирования
+            </span>
+          </div>
+
+          {notice && (
+            <div
+              role="status"
+              className="fixed right-4 bottom-4 z-40 rounded-[8px] border border-hairline bg-surface px-3.5 py-2.5 text-xs font-medium text-ink"
+              style={{ boxShadow: "var(--shadow-popover)" }}
+            >
+              {notice}
+            </div>
+          )}
+        </main>
+
+        <InspectorPanel
+          open={inspectorOpen}
+          onClose={() => setInspectorOpen(false)}
+          activeSlide={activeSlide}
+          hasSelectedElement={Boolean(selectedElementId)}
+          currentThemeId={deck.themeId}
+          themes={allThemes}
+          versions={deckVersions}
+          modelPreference={modelPreference}
+          onSelectLayout={(layoutId) => applySlideLayout(deck.id, activeSlide.id, layoutId)}
+          onSelectTheme={(themeId) => setPresentationTheme(deck.id, themeId)}
+          onCreateCustomTheme={(prompt) => {
+            const created = addCustomTheme(prompt);
+            setPresentationTheme(deck.id, created.id);
+          }}
+          onDeleteCustomTheme={deleteCustomTheme}
+          onPreviewAiEdit={handlePreviewAiEdit}
+          onSaveManualVersion={(label) => saveManualVersion(deck.id, label)}
+          onRestoreVersion={(verId) => {
+            restoreVersion(verId);
+            setNotice("Выбранная версия восстановлена.");
+          }}
+        />
+      </div>
+
+      <AiDiffPreviewModal
+        open={Boolean(diffDraft)}
+        instruction={diffDraft?.instruction || ""}
+        scopeLabel={
+          diffDraft?.scope === "block"
+            ? "Выделенный блок"
+            : diffDraft?.scope === "deck"
+              ? "Вся презентация"
+              : "Текущий слайд"
+        }
+        providerLabel={
+          modelPreference === "gemini"
+            ? "Gemini Hydrogen"
+            : modelPreference === "groq"
+              ? "Groq GPT"
+              : diffDraft?.scope === "deck"
+                ? "Auto → Gemini Hydrogen"
+                : "Auto → Groq GPT"
+        }
+        beforeSlide={diffDraft?.beforeSlide || activeSlide}
+        afterSlide={diffDraft?.afterSlide || activeSlide}
+        theme={theme}
+        affectedCount={diffDraft?.scope === "deck" ? deck.slides.length : 1}
+        onCancel={() => setDiffDraft(null)}
+        onConfirm={() => {
+          if (!diffDraft) return;
+          replaceSlidesWithLog(
+            deck.id,
+            diffDraft.nextSlides,
+            `AI-правка (${diffDraft.scope}): ${diffDraft.instruction}`
+          );
+          setDiffDraft(null);
+          setNotice("Изменения применены (контрольная точка сохранена).");
+        }}
+      />
+
+      <PresentOverlay
+        open={presentOpen}
+        slides={deck.slides}
+        initialIndex={activeSlide.index}
+        theme={theme}
+        onClose={() => setPresentOpen(false)}
+      />
+    </div>
+  );
+}

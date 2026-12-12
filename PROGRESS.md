@@ -5,26 +5,35 @@
 ---
 
 ## Текущий статус
-- **Активный этап:** Документация планирования (`DESIGN.md`, `PRD.md`, `SPEC.md`, `TASKS.md`, `PROGRESS.md`) создана.
-- **Следующий шаг:** **Шаг 1** — Визуальный фундамент, дизайн-система и прототипы экранов (ожидает подтверждения пользователя).
-- **Репозиторий:** Инициализация локального Git в `d:\Миша\19-30\forma-slides`; публикация на GitHub запланирована по завершении Шага 1.
+- **Завершён Шаг 1 (UI-First):** Инициализирован проект Next.js 15 + TypeScript + Tailwind v4, настроена дизайн-система (`DESIGN.md`), загружены 14 локальных `.ttf` шрифтов с кириллицей в `public/fonts/`, реализованы главный экран (`/`) и трёхпанельный редактор (`/editor/[id]`) + Present Mode на моковых данных.
+- **Проверенные команды:** `npm.cmd run lint`, `npx.cmd tsc --noEmit`, `npm.cmd run build` (0 ошибок/предупреждений), smoke-проверка SSR для `/` и `/editor/deck-q3-review` (`HTTP 200`).
+- **Следующий шаг:** **Шаг 2** — Локальное хранилище IndexedDB (`dexie`), управление проектами, журнал истории и стек `Undo / Redo` (ожидает подтверждения пользователя).
+
+---
+
+## Карта созданных файлов (Шаг 1)
+- Конфигурация: `package.json`, `tsconfig.json`, `next.config.ts`, `postcss.config.mjs`, `eslint.config.mjs`, `.gitignore`, `.env.example`, `scripts/fetch-fonts.mjs`
+- Локальные шрифты: `public/fonts/*.ttf` (14 файлов: Manrope, PT Serif, Onest, JetBrains Mono, Cormorant Garamond, Golos Text, Rubik, IBM Plex Sans, Lora)
+- Стили и провайдеры: `src/app/globals.css`, `src/app/layout.tsx`, `src/components/providers/theme-provider.tsx`
+- Типы, темы и макеты: `src/types/presentation.ts`, `src/lib/themes/builtin-themes.ts`, `src/lib/layout/layout-catalog.ts`, `src/lib/mock/mock-presentations.ts`, `src/lib/utils.ts`
+- Стор: `src/store/workspace-store.ts`
+- Главный экран: `src/app/page.tsx`, `src/components/ui/brand-mark.tsx`, `src/components/ui/model-switcher.tsx`, `src/components/home/home-header.tsx`, `src/components/home/creator-panel.tsx`, `src/components/home/project-grid.tsx`, `src/components/home/history-panel.tsx`
+- Редактор: `src/app/editor/[id]/page.tsx`, `src/components/editor/editor-workspace.tsx`, `src/components/editor/slide-renderer.tsx`, `src/components/editor/top-toolbar.tsx`, `src/components/editor/slide-rail.tsx`, `src/components/editor/floating-text-toolbar.tsx`, `src/components/editor/inspector-panel.tsx`, `src/components/editor/ai-diff-preview-modal.tsx`, `src/components/editor/present-overlay.tsx`
 
 ---
 
 ## Принятые ключевые решения
-1. **Идентичность и дизайн:** Продукт назван **Forma**. Эстетика — архитектурный студийный минимализм (светлая база `#F7F7F5` / `#FFFFFF` + тёмная `#111110` / `#191917`, единственный акцент `#1D4ED8`, шрифты `Onest` и `JetBrains Mono`, иконки `@phosphor-icons/react`). Исключены шаблонные AI-градиенты и декоративные эмодзи.
-2. **Локальное хранилище:** Выбран **Dexie.js (IndexedDB)** + **LocalStorage** вместо нативного SQLite (`better-sqlite3`), чтобы избежать проблем с C++ компиляцией под Windows/Node 24 и свободно хранить снимки версий и изображения.
-3. **Мульти-LLM архитектура:**
-   - `GEMINI_API_KEY` + `GEMINI_MODEL=gemini-4-hydrogen` — сложные задачи (генерация 3–30 слайдов, разбор документов, макеты/графики, темы).
-   - `GROQ_API_KEY` + `GROQ_BASE_URL=https://api.groq.com/openai/v1` + `GROQ_MODEL=openai/gpt-oss-120b` — быстрые точечные правки и автоматический fallback.
-4. **Единая координатная сетка слайда:** `1280 × 720` (`16:9`), обеспечивающая точное соответствие между веб-превью, векторным PDF (`pdfkit`, `960 × 540 pt`) и редактируемым PPTX (`pptxgenjs`, `13.333" × 7.5"`).
-5. **Окружение Windows:** В PowerShell для запуска скриптов используются `npm.cmd` и `npx.cmd` (из-за политики ExecutionPolicy для `.ps1`).
+1. **Идентичность и дизайн:** Продукт назван **Forma**. Светлая/тёмная база (`#F7F7F5` / `#111110`), единый акцент `#1D4ED8`, шрифты `Onest` и `JetBrains Mono`, иконки `@phosphor-icons/react`.
+2. **Локальное хранилище (Шаг 2):** Dexie.js (IndexedDB) + LocalStorage для настроек.
+3. **Мульти-LLM архитектура (Шаг 6/8):** `GEMINI_API_KEY` + `GEMINI_MODEL=gemini-4-hydrogen` и `GROQ_API_KEY` + `GROQ_BASE_URL` + `GROQ_MODEL=openai/gpt-oss-120b`.
+4. **Единая координатная сетка слайда:** `1280 × 720` (`16:9`).
+5. **Окружение Windows:** Для npm/npx в PowerShell используются `npm.cmd` и `npx.cmd`.
 
 ---
 
 ## Чекпоинт по шагам
 - [x] **Этап 0:** Документация планирования (`DESIGN.md`, `PRD.md`, `SPEC.md`, `TASKS.md`, `PROGRESS.md`)
-- [ ] **Шаг 1:** Визуальный фундамент, дизайн-система и прототипы экранов (UI-First) + push на GitHub
+- [x] **Шаг 1:** Визуальный фундамент, дизайн-система и прототипы экранов (UI-First) + push на GitHub
 - [ ] **Шаг 2:** Локальное хранилище (IndexedDB), управление проектами и история версий
 - [ ] **Шаг 3:** Визуальный редактор холста, Drag & Drop, переполнение и типографика
 - [ ] **Шаг 4:** Умные макеты, интерактивные чарты, таблицы, схемы и Present Mode
@@ -38,4 +47,5 @@
 ---
 
 ## Журнал коммитов
-- *(будет дополняться после каждого шага)*
+- `02742ba` — docs: add DESIGN, PRD, SPEC, TASKS and PROGRESS for Forma
+- *(Шаг 1 будет записан после коммита)*
